@@ -10,10 +10,6 @@ on:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
-    inputs:
-      backfill:
-        description: Fill the 7 days before our own history from AuctionGoblin
-        type: boolean
 
 permissions:
   actions: write
@@ -32,9 +28,6 @@ jobs:
           path: history
           key: prices-history-${{ github.run_id }}
           restore-keys: prices-history-
-
-      - if: inputs.backfill
-        run: python3 .github/backfill.py history
 
       - id: prices
         env:
