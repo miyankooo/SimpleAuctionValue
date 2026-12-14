@@ -1,14 +1,19 @@
 name: Prices
 
-# Every hour, reads every WoW Forever Auction House from Blizzard's API (.github/prices.py), keeps each item's hourly
-# lowest prices for 7 days in the Actions cache and force-pushes the per-region price files as the only commit of the
-# prices branch, where each player's hourly download picks up theirs. Blizzard refreshes EU at about :04 and US at
-# about :30, so this runs after both. Needs the repo secrets BLIZZARD_CLIENT_ID and BLIZZARD_CLIENT_SECRET. Run it by
-# hand with `gh workflow run prices.yml`.
+# Every 5 minutes, asks every WoW Forever Auction House on Blizzard's API for a newer snapshot (.github/prices.py).
+# Blizzard takes one an hour, EU at about :04 and US at about :30, so each is picked up within minutes of landing.
+# Only a new snapshot saves the history, each item's hourly lowest prices for 7 days, in the Actions cache and
+# force-pushes the per-region price files as the only commit of the prices branch, where each player's download picks
+# up theirs. Needs the repo secrets BLIZZARD_CLIENT_ID and BLIZZARD_CLIENT_SECRET. Run it by hand with
+# `gh workflow run prices.yml`.
 on:
   schedule:
-    - cron: '40 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
+    inputs:
+      backfill:
+        description: Fill the 7 days before our own history from AuctionGoblin
+        type: boolean
 
 permissions:
   actions: write
@@ -28,18 +33,30 @@ jobs:
           key: prices-history-${{ github.run_id }}
           restore-keys: prices-history-
 
-      - env:
+      - if: inputs.backfill
+        run: python3 .github/backfill.py history
+
+      - id: prices
+        env:
           BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
           BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
-        run: python3 .github/prices.py history "$RUNNER_TEMP/prices"
+        run: |
+          python3 .github/prices.py history "$RUNNER_TEMP/prices"
+          if [ -d "$RUNNER_TEMP/prices" ]; then echo changed=true >> "$GITHUB_OUTPUT"; fi
 
-      - uses: actions/cache/save@v6
+      - if: steps.prices.outputs.changed
+        uses: actions/cache/save@v6
         with:
           path: history
           key: prices-history-${{ github.run_id }}
 
-      # One commit on an orphan branch, so the repo never grows with the hourly files
-      - run: |
+      # One commit on an orphan branch, so the repo never grows with the price files; then only the newest history
+      # stays cached
+      - if: steps.prices.outputs.changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: prices-history-${{ github.run_id }}
+        run: |
           git checkout -q --orphan prices
           git rm -rqf .
           cp "$RUNNER_TEMP"/prices/* .
@@ -47,11 +64,5 @@ jobs:
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -qm "Prices of $(date -u '+%Y-%m-%d %H:%M') UTC"
           git push -qf origin prices
-
-      # Only the newest history stays cached
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          KEEP: prices-history-${{ github.run_id }}
-        run: |
           gh cache list --key prices-history- --limit 100 --json id,key --jq ".[] | select(.key != \"$KEEP\") | .id" \
             | xargs -r -n1 gh cache delete

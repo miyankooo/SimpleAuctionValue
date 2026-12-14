@@ -1,7 +1,8 @@
 """Hourly WoW Forever auction prices for Simple Market Value, from Blizzard's Game Data API.
 
-Reads every Auction House of each region, keeps each item's lowest price per hourly snapshot for 7 days and writes
-one Lua file per region that the in-game helper SimpleMarketValue_Prices loads. Per item ID, all variants together:
+Asks every Auction House of each region for a snapshot newer than the one it has, keeps each item's lowest price per
+hourly snapshot for 7 days, one file per snapshot, and writes one Lua file per region that the in-game helper
+SimpleMarketValue_Prices loads. Writes nothing when no house has a new snapshot, so a frequent schedule costs little. Per item ID, all variants together:
 the lowest buyout or commodity unit price of the latest snapshot, empty when none is listed; the average of the
 hourly lowest prices over 7 days without the cheapest and dearest 20% of hours; and how many hours had a listing.
 On 2026-12-14 that trimmed average beat the plain average (fewer false alarms) and the median (bigger rebound after a
@@ -19,6 +20,7 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -58,29 +60,40 @@ def token():
         return json.load(response)["access_token"]
 
 
-def fetch(url, access_token):
-    """The JSON body and Last-Modified time of one API call, with one retry."""
-    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {access_token}", "Accept-Encoding": "gzip"})
+def fetch(url, access_token, since):
+    """The JSON body and Last-Modified time of one API call, or None when Blizzard has nothing newer than since; one
+    retry. Blizzard answers an unchanged snapshot with 304 and no body."""
+    headers = {"Authorization": f"Bearer {access_token}", "Accept-Encoding": "gzip",
+               "If-Modified-Since": email.utils.formatdate(since, usegmt=True)}
     for attempt in (1, 2):
         try:
-            with urllib.request.urlopen(request, timeout=120) as response:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=120) as response:
                 body = response.read()
                 if response.headers.get("Content-Encoding") == "gzip":
                     body = gzip.decompress(body)
                 modified = email.utils.parsedate_to_datetime(response.headers["Last-Modified"]).timestamp()
                 return json.loads(body), int(modified)
+        except urllib.error.HTTPError as error:
+            if error.code == 304:
+                return None
+            if attempt == 2:
+                raise
         except Exception:
             if attempt == 2:
                 raise
-            time.sleep(5)
+        time.sleep(5)
 
 
-def lowest_prices(region, house_id, access_token):
-    """The house's snapshot time and each item's lowest price in it, in copper."""
+def lowest_prices(region, house_id, access_token, since):
+    """The house's snapshot time and each item's lowest price in it, in copper; None without a snapshot newer than
+    since, or while only one of its two halves has one."""
     path = f"https://{region}.api.blizzard.com/data/wow/ruleset/{RULESET_IDS[HOUSES[house_id][0]]}/auctions/{house_id}"
     namespace = "?" + urllib.parse.urlencode({"namespace": f"dynamic-forever-{region}"})
-    items, snapshot = fetch(path + namespace, access_token)
-    commodities, _ = fetch(path + "/commodities" + namespace, access_token)
+    items = fetch(path + namespace, access_token, since)
+    commodities = items and fetch(path + "/commodities" + namespace, access_token, since)
+    if not commodities:
+        return None
+    (items, snapshot), (commodities, _) = items, commodities
     lowest = {}
     # Bid-only auctions have no buyout and are left out
     for auction in items.get("auctions", []):
@@ -94,18 +107,22 @@ def lowest_prices(region, house_id, access_token):
     return snapshot, lowest
 
 
-def update_history(path, snapshot, lowest):
-    """Adds the snapshot to the house's history, unless it is already there, and drops snapshots past the window."""
-    history = {}
-    if os.path.exists(path):
-        with gzip.open(path, "rt") as file:
-            history = json.load(file)
-    history[str(snapshot)] = {str(item_id): price for item_id, price in lowest.items()}
-    newest = max(int(t) for t in history)
-    history = {t: prices for t, prices in history.items() if int(t) > newest - WINDOW_SECONDS}
-    with gzip.open(path, "wt") as file:
-        json.dump(history, file, separators=(",", ":"))
-    return history
+def snapshot_times(house_dir):
+    """The times of the house's stored snapshots, oldest first; each is one file, <time>.json.gz of item ID to price."""
+    if not os.path.isdir(house_dir):
+        return []
+    return sorted(int(name.split(".")[0]) for name in os.listdir(house_dir) if name.endswith(".json.gz"))
+
+
+def save_snapshot(house_dir, snapshot, lowest):
+    """Stores the snapshot and drops the house's snapshots past the window."""
+    os.makedirs(house_dir, exist_ok=True)
+    with gzip.open(os.path.join(house_dir, f"{snapshot}.json.gz"), "wt") as file:
+        json.dump({str(item_id): price for item_id, price in lowest.items()}, file, separators=(",", ":"))
+    times = snapshot_times(house_dir)
+    for at in times:
+        if at <= times[-1] - WINDOW_SECONDS:
+            os.remove(os.path.join(house_dir, f"{at}.json.gz"))
 
 
 def trimmed_average(prices):
@@ -118,52 +135,61 @@ def trimmed_average(prices):
     return (2 * sum(kept) + len(kept)) // (2 * len(kept))
 
 
-def items_text(history):
-    """id:latest:average:hours per item, sorted by item ID; latest is empty when the newest snapshot lists none."""
-    newest = history[max(history, key=int)]
-    hourly = {}
-    for prices in history.values():
-        for item_id, price in prices.items():
+def house_line(region, house_id, house_dir):
+    """The house's call for the region file: per item, sorted by ID, id:latest:average:hours, where latest is empty
+    when the newest snapshot lists none."""
+    times, hourly, newest = snapshot_times(house_dir), {}, {}
+    for at in times:
+        with gzip.open(os.path.join(house_dir, f"{at}.json.gz"), "rt") as file:
+            newest = json.load(file)
+        for item_id, price in newest.items():
             hourly.setdefault(int(item_id), []).append(price)
-    return ";".join(f"{item_id}:{newest.get(str(item_id), '')}:{trimmed_average(prices)}:{len(prices)}"
-                    for item_id, prices in sorted(hourly.items()))
+    items = ";".join(f"{item_id}:{newest.get(str(item_id), '')}:{trimmed_average(prices)}:{len(prices)}"
+                     for item_id, prices in sorted(hourly.items()))
+    ruleset, faction = HOUSES[house_id]
+    return f'SimpleMarketValue_LoadPrices("{region.upper()}", "{ruleset}-{faction}", {times[-1]}, "{items}")\n'
 
 
 def main(history_dir, output_dir):
-    os.makedirs(history_dir, exist_ok=True)
-    os.makedirs(output_dir, exist_ok=True)
     access_token = token()
-    jobs = [(region, house_id) for region in REGIONS for house_id in HOUSES]
+    houses = {(region, house_id): os.path.join(history_dir, f"{region}-{house_id}") for region in REGIONS for house_id in HOUSES}
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        futures = {job: pool.submit(lowest_prices, *job, access_token) for job in jobs}
+        futures = {house: pool.submit(lowest_prices, *house, access_token, (snapshot_times(house_dir) or [0])[-1])
+                   for house, house_dir in houses.items()}
 
-    lines = {region: [] for region in REGIONS}
-    for (region, house_id), future in futures.items():
-        path = os.path.join(history_dir, f"{region}-{house_id}.json.gz")
+    # A house's line is rebuilt with each new snapshot and kept beside its snapshots; a house that fails keeps its last
+    changed = False
+    for (region, house_id), house_dir in houses.items():
         try:
-            history = update_history(path, *future.result())
+            snapshot = futures[region, house_id].result()
         except Exception as error:
-            # A house that fails this hour keeps its earlier history and prices
             print(f"{region} {house_id}: {error}", file=sys.stderr)
-            if not os.path.exists(path):
-                continue
-            with gzip.open(path, "rt") as file:
-                history = json.load(file)
-        ruleset, faction = HOUSES[house_id]
-        lines[region].append(f'SimpleMarketValue_LoadPrices("{region.upper()}", "{ruleset}-{faction}", '
-                             f'{max(int(t) for t in history)}, "{items_text(history)}")')
-        print(f"{region} {house_id} {ruleset}-{faction}: {len(history)} snapshots")
+            snapshot = None
+        if snapshot:
+            save_snapshot(house_dir, *snapshot)
+        line_path = house_dir + ".lua"
+        if snapshot_times(house_dir) and (snapshot or not os.path.exists(line_path)):
+            with open(line_path, "w") as file:
+                file.write(house_line(region, house_id, house_dir))
+            changed = True
+            print(f"{region} {house_id} {'-'.join(HOUSES[house_id])}: {len(snapshot_times(house_dir))} snapshots")
+    if not changed:
+        print("No new snapshot")
+        return
 
-    for region, region_lines in lines.items():
+    os.makedirs(output_dir, exist_ok=True)
+    for region in REGIONS:
         with open(os.path.join(output_dir, f"{region}.lua"), "w") as file:
             file.write("-- Simple Market Value's hourly prices, written by .github/prices.py\n")
-            file.write("\n".join(region_lines) + "\n")
+            for house_id in HOUSES:
+                line_path = houses[region, house_id] + ".lua"
+                if os.path.exists(line_path):
+                    with open(line_path) as line:
+                        file.write(line.read())
     with open("SimpleMarketValue.toc") as file:
         interface = re.search(r"^## Interface: (\d+)", file.read(), re.M).group(1)
     with open(os.path.join(output_dir, "SimpleMarketValue_Prices.toc"), "w") as file:
         file.write(TOC.format(interface=interface, version=time.strftime("%Y.%m.%d.%H%M", time.gmtime())))
-    if not any(lines.values()):
-        sys.exit("No house returned prices")
 
 
 if __name__ == "__main__":
