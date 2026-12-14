@@ -10,6 +10,8 @@ manual-changelog:
 
 ignore:
   - release-please-config.json
+  - Tools
+  - Trigger
 
 required-dependencies:
   - auctionator

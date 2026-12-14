@@ -1,0 +1,8 @@
+# Deploy with `npx wrangler deploy` from this folder, then `npx wrangler secret put GITHUB_TOKEN`
+name = "smv-prices-trigger"
+main = "worker.js"
+compatibility_date = "2025-12-01"
+workers_dev = false
+
+[triggers]
+crons = ["6,10,15,32,36,41 * * * *"]

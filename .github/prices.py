@@ -39,7 +39,7 @@ HOUSES = {
 
 TOC = """## Interface: {interface}
 ## Title: Simple Market Value Prices
-## Notes: Hourly auction prices for Simple Market Value, from Blizzard's WoW Forever auction API.
+## Notes: Auction prices of every WoW Forever Auction House for Simple Market Value, from Blizzard's auction API.
 ## Author: miyanko
 ## Version: {version}
 ## Category: Auctions
