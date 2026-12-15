@@ -3,7 +3,7 @@ name: Prices
 # Asks every WoW Forever Auction House on Blizzard's API for a newer snapshot (.github/prices.py). Blizzard takes one an
 # hour, EU at about :04 and US at about :30. The Cloudflare Worker in Trigger/ starts this a few minutes after each, as
 # GitHub's own schedule, kept as a fallback, starts runs hours late. Only a new snapshot saves the history, each item's
-# hourly lowest prices for 7 days, in the Actions cache and force-pushes the per-region price files as the only commit
+# hourly lowest prices for 14 days, in the Actions cache and force-pushes the per-region price files as the only commit
 # of the prices branch, where a player's download script picks up theirs. The first new snapshot after 07:00 UTC also
 # uploads both regions as the day's file of the CurseForge project in the repo variable CURSEFORGE_PRICES_PROJECT.
 # Needs the repo secrets BLIZZARD_CLIENT_ID, BLIZZARD_CLIENT_SECRET and CF_API_TOKEN. Run it by hand with

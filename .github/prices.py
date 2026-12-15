@@ -1,10 +1,11 @@
 """Hourly WoW Forever auction prices for Simple Market Value, from Blizzard's Game Data API.
 
 Asks every Auction House of each region for a snapshot newer than the one it has, keeps each item's lowest price per
-hourly snapshot for 7 days, one file per snapshot, and writes one Lua file per region that the in-game helper
+hourly snapshot for 14 days, one file per snapshot, and writes one Lua file per region that the in-game helper
 SimpleMarketValue_Prices loads. Writes nothing when no house has a new snapshot, so a frequent schedule costs little. Per item ID, all variants together:
-the lowest buyout or commodity unit price of the latest snapshot, empty when none is listed; the average of the
-hourly lowest prices over 7 days without the cheapest and dearest 20% of hours; and how many hours had a listing.
+the lowest buyout or commodity unit price of the latest snapshot, empty when none is listed; then for the last 7 and
+the last 14 days, which the player picks between, the average of the hourly lowest prices without the cheapest and
+dearest 20% of hours and how many hours had a listing.
 On 2026-12-14 that trimmed average beat the plain average (fewer false alarms) and the median (bigger rebound after a
 deal) as the normal price, in a backtest on 7 days of hourly lowest prices of EU PvP Alliance.
 
@@ -25,7 +26,8 @@ import urllib.parse
 import urllib.request
 
 REGIONS = ("eu", "us")
-WINDOW_SECONDS = 7 * 86400
+WINDOW_DAYS = (7, 14)
+WINDOW_SECONDS = max(WINDOW_DAYS) * 86400
 
 # House IDs are the same in every region and answer under any ruleset's path. Which ruleset and faction each serves
 # was matched against AuctionGoblin's per-house prices on 2026-12-14 (EU, 100% of items); 112, 115 and 118 are empty
@@ -136,15 +138,23 @@ def trimmed_average(prices):
 
 
 def house_line(region, house_id, house_dir):
-    """The house's call for the region file: per item, sorted by ID, id:latest:average:hours, where latest is empty
-    when the newest snapshot lists none."""
+    """The house's call for the region file: per item, sorted by ID, id:latest:average:hours for each window, where
+    latest is empty when the newest snapshot lists none and a window without a listing reads :0."""
     times, hourly, newest = snapshot_times(house_dir), {}, {}
     for at in times:
         with gzip.open(os.path.join(house_dir, f"{at}.json.gz"), "rt") as file:
             newest = json.load(file)
         for item_id, price in newest.items():
-            hourly.setdefault(int(item_id), []).append(price)
-    items = ";".join(f"{item_id}:{newest.get(str(item_id), '')}:{trimmed_average(prices)}:{len(prices)}"
+            hourly.setdefault(int(item_id), []).append((at, price))
+
+    def windows(prices):
+        fields = []
+        for days in WINDOW_DAYS:
+            recent = [price for at, price in prices if at > times[-1] - days * 86400]
+            fields.append(f"{trimmed_average(recent)}:{len(recent)}" if recent else ":0")
+        return ":".join(fields)
+
+    items = ";".join(f"{item_id}:{newest.get(str(item_id), '')}:{windows(prices)}"
                      for item_id, prices in sorted(hourly.items()))
     ruleset, faction = HOUSES[house_id]
     return f'SimpleMarketValue_LoadPrices("{region.upper()}", "{ruleset}-{faction}", {times[-1]}, "{items}")\n'
@@ -157,7 +167,7 @@ def main(history_dir, output_dir):
         futures = {house: pool.submit(lowest_prices, *house, access_token, (snapshot_times(house_dir) or [0])[-1])
                    for house, house_dir in houses.items()}
 
-    # A house's line is rebuilt with each new snapshot and kept beside its snapshots; a house that fails keeps its last
+    # A house that fails keeps its stored snapshots, so its line still goes out
     changed = False
     for (region, house_id), house_dir in houses.items():
         try:
@@ -167,25 +177,21 @@ def main(history_dir, output_dir):
             snapshot = None
         if snapshot:
             save_snapshot(house_dir, *snapshot)
-        line_path = house_dir + ".lua"
-        if snapshot_times(house_dir) and (snapshot or not os.path.exists(line_path)):
-            with open(line_path, "w") as file:
-                file.write(house_line(region, house_id, house_dir))
             changed = True
-            print(f"{region} {house_id} {'-'.join(HOUSES[house_id])}: {len(snapshot_times(house_dir))} snapshots")
     if not changed:
         print("No new snapshot")
         return
 
+    # Every line is rebuilt from the snapshots, which takes seconds and only follows a new snapshot
     os.makedirs(output_dir, exist_ok=True)
     for region in REGIONS:
         with open(os.path.join(output_dir, f"{region}.lua"), "w") as file:
             file.write("-- Simple Market Value's hourly prices, written by .github/prices.py\n")
             for house_id in HOUSES:
-                line_path = houses[region, house_id] + ".lua"
-                if os.path.exists(line_path):
-                    with open(line_path) as line:
-                        file.write(line.read())
+                house_dir = houses[region, house_id]
+                if snapshot_times(house_dir):
+                    file.write(house_line(region, house_id, house_dir))
+                    print(f"{region} {house_id} {'-'.join(HOUSES[house_id])}: {len(snapshot_times(house_dir))} snapshots")
     with open("SimpleMarketValue.toc") as file:
         interface = re.search(r"^## Interface: (\d+)", file.read(), re.M).group(1)
     with open(os.path.join(output_dir, "SimpleMarketValue_Prices.toc"), "w") as file:
