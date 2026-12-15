@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.0.0](https://github.com/miyankooo/SimpleAuctionValue/compare/v2.11.1...v3.0.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* the addon's folder is now SimpleAuctionValue and its settings SimpleAuctionValueSettings, so every setting starts from its default once. The slash command is /sav.
+
+### Features
+
+* a deal follows one fixed rule, 20% below the market value and with TSM a sale rate of 60% for gear and 80% for other items, so the Buying Gear and Buying Other Items settings are gone ([32c4a06](https://github.com/miyankooo/SimpleAuctionValue/commit/32c4a06fef75fc9ca1d011f07a4fb05946252ddb))
+* a guide window explains the addon at the first login and again with /sav intro ([36b1071](https://github.com/miyankooo/SimpleAuctionValue/commit/36b1071feecb2e11411530bd94a41b238378b28a))
+* Auctionator's Auction line moves into Auctionator's own tooltip section ([36b1071](https://github.com/miyankooo/SimpleAuctionValue/commit/36b1071feecb2e11411530bd94a41b238378b28a))
+* Average Over picks a 7-day or 14-day Avg Min Buyout for the hourly prices and Auctionator's scans alike ([36b1071](https://github.com/miyankooo/SimpleAuctionValue/commit/36b1071feecb2e11411530bd94a41b238378b28a))
+* its own hourly prices of every WoW Forever Auction House from Blizzard, with 14 days of history, in tooltips, the Relative column and the glows, delivered once a day by Simple Auction DB through the CurseForge app ([36b1071](https://github.com/miyankooo/SimpleAuctionValue/commit/36b1071feecb2e11411530bd94a41b238378b28a))
+* Simple Market Value becomes Simple Auction Value, with its prices in the separate addon Simple Auction DB ([36b1071](https://github.com/miyankooo/SimpleAuctionValue/commit/36b1071feecb2e11411530bd94a41b238378b28a))
+* the price feed keeps 14 days of hourly prices and ships each item's 7-day and 14-day Avg Min Buyout, so players can pick either ([f02c6b4](https://github.com/miyankooo/SimpleAuctionValue/commit/f02c6b44b65f5d062b941b3a3d79d5ab90611ab0))
+* the settings are three scrolling pages, a guide, Auction House and Tooltip ([36b1071](https://github.com/miyankooo/SimpleAuctionValue/commit/36b1071feecb2e11411530bd94a41b238378b28a))
+* the Tooltip page picks the order of the three tooltip sections and shows any of TSM's ten figures ([36b1071](https://github.com/miyankooo/SimpleAuctionValue/commit/36b1071feecb2e11411530bd94a41b238378b28a))
+
 ## [2.11.1](https://github.com/miyankooo/SimpleMarketValue/compare/v2.11.0...v2.11.1) (2026-12-09)
 
 
