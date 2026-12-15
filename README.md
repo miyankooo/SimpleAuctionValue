@@ -37,8 +37,8 @@ Its own auction prices and 14-day price history for every WoW Forever Auction Ho
 ### Highlight Deals
 
 - Deals glow green in Blizzard's and Auctionator's buy lists
-- A deal is at least 20% below market value by default
-- With TSM, a deal must also sell often: Region Sale Rate 60% for gear, 80% for other items by default
+- A deal is at least 20% below market value
+- With TSM, a deal must also sell often: Region Sale Rate 60% for gear, 80% for other items
 - The checkbox label counts the deals found
 
 ### Selling
@@ -77,7 +77,7 @@ Its own auction prices and 14-day price history for every WoW Forever Auction Ho
 Type `/sav` or pick Simple Auction Value in the addon menu.
 
 - Main page: where the prices come from, reading prices, buying and selling, and setting up the TSM desktop app
-- Auction House page: how many days the Avg Min Buyout averages, 7 or 14, what the Relative column measures against (Avg Min Buyout, TSM Market Value or TSM Region Sale Avg), the Good Selling Price, the Good Buying Price and Minimum TSM Sale Rate for gear and for other items, and on or off for the Relative column in Auctionator and in Blizzard's lists, Highlight Deals, the selling glow, Full Scan and Sale Scan
+- Auction House page: how many days the Avg Min Buyout averages, 7 or 14, what the Relative column measures against (Avg Min Buyout, TSM Market Value or TSM Region Sale Avg), the Good Selling Price, and on or off for the Relative column in Auctionator and in Blizzard's lists, Highlight Deals, the selling glow, Full Scan and Sale Scan
 - Tooltip page: show or hide each tooltip line
 - Hover any setting for what it does, with a worked example on the price sliders
 

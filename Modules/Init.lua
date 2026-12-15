@@ -20,15 +20,6 @@ AP.Defaults = {
     fullScanButton = true,
     saleScanButton = true,
     sellThresholdPct = 15,
-    -- Buying, per kind, gear and all other items: a deal is 20% under the market value at a TSM sale rate of 60% for
-    -- gear, which sells less often, and 80% for the rest. On a full scan of Forever's EU auction house (2026-11-15),
-    -- 20% matched 19 items at 80% and 104 at 60%
-    gearDealPct = 20,
-    gearSaleRatePct = 60,
-    gearIgnoreSaleRate = false,
-    otherDealPct = 20,
-    otherSaleRatePct = 80,
-    otherIgnoreSaleRate = false,
     -- The tooltip's sections in order, then each row the addon adds to them. The core rows show by default; TSM's
     -- other figures are extras
     tooltipOrder = "sav auctionator tsm",

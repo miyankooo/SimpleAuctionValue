@@ -4,8 +4,6 @@ local _, AP = ...
 -- Auction House and Tooltip
 
 local function plusPercent(value) return ("+%d%%"):format(value) end
-local function minusPercent(value) return ("-%d%%"):format(value) end
-local function percent(value) return ("%d%%"):format(value) end
 
 -- The red line under a row or option that needs TSM's data for the player's own Auction House. The TSM app downloads
 -- realm data only for the realms on the player's TSM account, which its Add Realm button extends
@@ -23,24 +21,11 @@ local function sellExample(value)
         money(EXAMPLE_VALUE), money(EXAMPLE_VALUE * (100 + value) / 100))
 end
 
-local function buyExample(items)
-    return function(value)
-        return ("At -%d%%, %s with a market value of %s is a deal at %s or less."):format(value, items,
-            money(EXAMPLE_VALUE), money(EXAMPLE_VALUE * (100 - value) / 100))
-    end
-end
-
-local function rateExample(value)
-    return ("At %d%%, at least %d of every 100 of its auctions must sell."):format(value, value)
-end
-
 -- Sections in display order; a row is key, label, help, then for a slider its min, max, step and value formatter, and
 -- a row marked checkbox is a checkbox instead, one with a dropdown a dropdown. Every row's tooltip has two lines: the
 -- help, what the row does, and either hint, when to use it, or example, a worked example at the row's current value. A
 -- row marked tsm, with the TSM field it shows, only applies with that field in the TSM app's data and greys out
--- without it; a sale rate slider also greys out while its
--- kind's Ignore TSM Sale Rate, the key in ignore, is ticked. Labels say what a row sets in the player's words, so the
--- page reads without its tooltips
+-- without it. Labels say what a row sets in the player's words, so the page reads without its tooltips
 
 -- The Auction House page: what the lists' percentages measure against, how far from it a price counts as good, and
 -- each feature the addon adds there. Each option of the dropdown is a value, its label, its help, a hint on when it
@@ -75,24 +60,8 @@ local AUCTION_SECTIONS = {
         { "sellThresholdPct", "Good Selling Price", "While you sell, a price at least this far above the market value shows green, and the item glows green in Auctionator's Selling tab. As far below shows red, anything between yellow.", 5, 100, 1, plusPercent,
             example = sellExample },
     } },
-    { "Buying Gear", {
-        { "gearDealPct", "Good Buying Price", "While you buy weapons, armor or profession tools, a price at least this far below the market value shows green and counts as a deal, which glows green while Highlight Deals is ticked. As far above shows red.", 5, 100, 1, minusPercent,
-            example = buyExample("gear") },
-        { "gearSaleRatePct", "Minimum TSM Sale Rate", "With the TSM desktop app, gear only counts as a deal when enough of its auctions sell across your region, so cheap gear nobody buys never glows. Gear sells less often than goods sold in stacks, so it starts lower.", 0, 100, 1, percent, tsm = "regionSalePercent", ignore = "gearIgnoreSaleRate",
-            example = rateExample },
-        { "gearIgnoreSaleRate", "Ignore TSM Sale Rate", "Ticked, gear counts as a deal by its price alone, however rarely it sells.", checkbox = true, tsm = "regionSalePercent",
-            hint = "Tick it when you buy gear to wear rather than to sell again." },
-    } },
-    { "Buying Other Items", {
-        { "otherDealPct", "Good Buying Price", "While you buy anything but gear, such as cloth, herbs and potions, a price at least this far below the market value shows green and counts as a deal, which glows green while Highlight Deals is ticked. As far above shows red.", 5, 100, 1, minusPercent,
-            example = buyExample("an item") },
-        { "otherSaleRatePct", "Minimum TSM Sale Rate", "With the TSM desktop app, anything but gear only counts as a deal when enough of its auctions sell across your region, so a cheap item nobody buys never glows.", 0, 100, 1, percent, tsm = "regionSalePercent", ignore = "otherIgnoreSaleRate",
-            example = rateExample },
-        { "otherIgnoreSaleRate", "Ignore TSM Sale Rate", "Ticked, anything but gear counts as a deal by its price alone, however rarely it sells.", checkbox = true, tsm = "regionSalePercent",
-            hint = "Tick it to see every cheap listing, also of items that sell slowly." },
-    } },
     { "Glows and Buttons", {
-        { "highlightDeals", "Highlight Deals", "Deals glow green in every buy list, Blizzard's and Auctionator's, by the Good Buying Prices above.", checkbox = true,
+        { "highlightDeals", "Highlight Deals", "Deals glow green in every buy list, Blizzard's and Auctionator's: gear at least 20% below the market value, other items too, and with the TSM desktop app only items that sell often in your region.", checkbox = true,
             hint = "The Highlight Deals checkbox beside Full Scan on Auctionator's Shopping tab is the same switch." },
         { "bagGlow", "Glow Items Worth Selling", "Items whose price sits at least the Good Selling Price above the market value glow green in Auctionator's Selling tab.", checkbox = true,
             hint = "Good Selling Price under Selling sets how far above." },
@@ -126,7 +95,8 @@ local HELP_SECTIONS = {
         .. "are doing, red a poor one and yellow one in between: cheaper is green while you buy, dearer while you sell." },
     { "Buying and Selling", "Deals glow green in the buy lists while Highlight Deals, the checkbox beside Full Scan, is "
         .. "ticked. In Auctionator's Selling tab, items worth selling glow green; click Sale Scan there first, so they "
-        .. "go by today's prices. The Auction House page sets how far from the market value a price counts as good." },
+        .. "go by today's prices. A deal is at least 20% below the market value. The Auction House page sets how far "
+        .. "above it a price is worth selling." },
     { "With the TSM Desktop App", "Optional. In the TSM desktop app, add your ruleset and faction with Add Realm, "
         .. "such as EU - PvP (A), and keep the app running. " .. AP.title .. " reads its data even with the "
         .. "TradeSkillMaster addon disabled, from your next login or /reload, adds TSM's figures to the tooltips, and "
@@ -352,8 +322,8 @@ end
 -- Blizzard's settings slider row lifts the slider 3 px (SettingsSliderControlMixin:OnLoad, Blizzard_SettingControls.lua:715)
 local SLIDER_Y = 3
 
--- Each control by its setting key, and each sale rate row with its slider and the Ignore TSM Sale Rate key it follows
-local controls, rateRows = {}, {}
+-- Each control by its setting key
+local controls = {}
 
 local function setValue(key, value)
     AP.DB()[key] = value
@@ -382,8 +352,6 @@ local function fillFor(def)
         -- TSM names the region's fields region..., and the app downloads its own Auction House only on request
         if def.tsm and not hasTSMData(def) then
             GameTooltip_AddErrorLine(tooltip, def.tsm:find("^region") and "Needs the TSM desktop app's data." or TSM_REALM_MISSING)
-        elseif def.ignore and AP.DB()[def.ignore] then
-            GameTooltip_AddErrorLine(tooltip, "Off while Ignore TSM Sale Rate is ticked.")
         end
     end
 end
@@ -392,15 +360,6 @@ end
 local function SetRowEnabled(row, control, enabled)
     row.label:SetTextColor((enabled and NORMAL_FONT_COLOR or GRAY_FONT_COLOR):GetRGB())
     control:SetEnabled(enabled)
-end
-
--- A sale rate row applies with the TSM app's sale rates while its kind's Ignore TSM Sale Rate is unticked. The app's data
--- loads with the addon, before the page is built, and stays for the session
-local function refreshRateRows()
-    local rates, db = AP.TSM.HasSaleRates(), AP.DB()
-    for _, rateRow in ipairs(rateRows) do
-        SetRowEnabled(rateRow.row, rateRow.slider, rates and not db[rateRow.ignore])
-    end
 end
 
 local function addSlider(panel, above, def)
@@ -412,7 +371,6 @@ local function addSlider(panel, above, def)
     slider:Init(AP.DB()[key], minValue, maxValue, (maxValue - minValue) / step, {
         [MinimalSliderWithSteppersMixin.Label.Right] = formatter,
     })
-    if def.ignore then rateRows[#rateRows + 1] = { row = row, slider = slider, ignore = def.ignore } end
     slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, value)
         -- Whole steps, whatever fraction the step division leaves
         setValue(key, math.floor(value + 0.5))
@@ -441,7 +399,6 @@ local function addCheckbox(panel, above, def)
     checkbox:RegisterCallback(SettingsCheckboxMixin.Event.OnValueChanged, function(_, checked)
         PlaySound(checked and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
         setValue(key, checked)
-        refreshRateRows()
     end, row)
     row:SetScript("OnMouseUp", function()
         if checkbox:IsEnabled() then checkbox:Click() end
@@ -506,7 +463,6 @@ local function restoreDefaults(keys)
         db[key] = AP.Defaults[key]
         controls[key]:SetValue(AP.Defaults[key])
     end
-    refreshRateRows()
     AP.SettingsChanged()
     AP.BagGlow.Repaint()
 end
@@ -538,8 +494,7 @@ EventUtil.ContinueOnPlayerLogin(function()
         -- only sets the control, so no change fires; sliders change only here and stay as they are
         panel.OnRefresh = function()
             for _, key in ipairs(switches) do controls[key]:SetValue(AP.DB()[key]) end
-            refreshRateRows()
-        end
+            end
         if category then
             Settings.RegisterCanvasLayoutSubcategory(category, panel, page.name)
         else
@@ -547,7 +502,6 @@ EventUtil.ContinueOnPlayerLogin(function()
             categoryID = category:GetID()
         end
     end
-    refreshRateRows()
     Settings.RegisterAddOnCategory(category)
 end)
 

@@ -121,14 +121,14 @@ local function addBlock(tooltip, itemLink)
             return hourlyAverage and addSection(tooltip, AP.title, AP.Age(AP.Prices.Time()), {
                 { "Auction", "tooltipHourlyAuction", money(hourlyPrice) },
                 { "Avg Min Buyout", "tooltipHourlyAverage", money(hourlyAverage) },
-                { "Now vs Avg Min Buyout", "tooltipHourlyTrend", AP.Trend.Colorize(AP.Trend.Percent(hourlyPrice, hourlyAverage), mode, hourlyDays, itemLink) },
+                { "Now vs Avg Min Buyout", "tooltipHourlyTrend", AP.Trend.Colorize(AP.Trend.Percent(hourlyPrice, hourlyAverage), mode, hourlyDays) },
             })
         end,
         auctionator = function()
             return (auctionLine[1] or average) and addSection(tooltip, "Auctionator", auctionatorAge(priceKey or averageKey), {
                 { "Auction" .. (auctionLine[2] or ""), "tooltipAuctionatorAuction", money(auctionLine[1]) },
                 { "Avg Min Buyout", "tooltipAverage", money(average) },
-                { "Now vs Avg Min Buyout", "tooltipAverageTrend", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, average), mode, days, itemLink) },
+                { "Now vs Avg Min Buyout", "tooltipAverageTrend", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, average), mode, days) },
             })
         end,
         -- The heading goes in only over a ticked row with a figure, so items TSM lacks get none
@@ -137,14 +137,14 @@ local function addBlock(tooltip, itemLink)
             return addSection(tooltip, "TSM", built and AP.Age(built), {
                 { "Min Buyout", "tooltipMinBuyout", money(tsm("minBuyout", itemLink)) },
                 { "Market Value", "tooltipMarketValue", money(marketValue) },
-                { "Now vs Market Value", "tooltipMarketTrend", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, marketValue), mode, nil, itemLink) },
+                { "Now vs Market Value", "tooltipMarketTrend", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, marketValue), mode) },
                 { "Recent Value", "tooltipRecent", money(tsm("marketValueRecent", itemLink)) },
                 { "60-Day Historical", "tooltipHistorical", money(tsm("historical", itemLink)) },
                 { "Auctions", "tooltipNumAuctions", count(tsm("numAuctions", itemLink)) },
                 { "Region Market Avg", "tooltipRegionMarket", money(tsm("regionMarketValue", itemLink)) },
                 { "Region Historical", "tooltipRegionHistorical", money(tsm("regionHistorical", itemLink)) },
                 { "Region Sale Avg", "tooltipRegionSale", money(saleAverage) },
-                { "Now vs Region Sale Avg", "tooltipRegionSaleTrend", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, saleAverage), mode, nil, itemLink) },
+                { "Now vs Region Sale Avg", "tooltipRegionSaleTrend", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, saleAverage), mode) },
                 { "Region Sale Rate", "tooltipSaleRate", share(AP.TSM.SaleRate(itemLink)) },
                 { "Region Sold per Day", "tooltipSoldPerDay", units(AP.TSM.SoldPerDay(itemLink)) },
             })

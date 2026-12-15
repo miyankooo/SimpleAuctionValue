@@ -97,10 +97,12 @@ function AP.Trend.Percent(currentPrice, average)
 end
 
 -- ===== Kinds =====
--- The settings of each kind a buyer's deal goes by, by their keys: gear, meaning weapons, armor and profession tools,
--- and all other items
-AP.Trend.GEAR = { deal = "gearDealPct", rate = "gearSaleRatePct", ignore = "gearIgnoreSaleRate" }
-AP.Trend.OTHER = { deal = "otherDealPct", rate = "otherSaleRatePct", ignore = "otherIgnoreSaleRate" }
+-- A buyer's deal is 20% under the market value at the TSM sale rate of its kind: 60% for gear, meaning weapons, armor
+-- and profession tools, which sells less often, and 80% for all other items. On a full scan of Forever's EU auction
+-- house (2026-11-15), 20% matched 19 items at 80% and 104 at 60%
+AP.Trend.DEAL_PCT = 20
+AP.Trend.GEAR = { rate = 60 }
+AP.Trend.OTHER = { rate = 80 }
 
 -- The item's kind by Auctionator's own rule for gear, from the item's class, which the client knows without loading
 -- the item; an item key or a link, anything else counting as another item
@@ -111,18 +113,16 @@ local function kindOf(itemRef)
 end
 
 -- "+N%" / "-N%" / "0%" in the colour of its distance from the market value: green from the threshold the glows use on
--- the good side of mode (the Good Selling Price for a seller, the Good Buying Price of the item's kind for a buyer), red as
--- far on the bad side, yellow in between, so green figures match the price a deal needs. Grey when fewer than MIN_DAYS
+-- the good side of mode (the Good Selling Price for a seller, DEAL_PCT for a buyer), red as far on the bad side, yellow in between, so green figures match the price a deal needs. Grey when fewer than MIN_DAYS
 -- of history back it; nil pct yields nil so callers can skip an empty trend
-function AP.Trend.Colorize(pct, mode, days, itemRef)
+function AP.Trend.Colorize(pct, mode, days)
     if type(pct) ~= "number" then return nil end
 
     -- %.0f, since %d raises on a figure past 32 bits, which one listing priced at the gold cap reaches
     local text = pct == 0 and "0%" or ("%+.0f%%"):format(pct)
     if days and days < AP.Trend.MIN_DAYS then return GRAY_FONT_COLOR:WrapTextInColorCode(text) end
-    local db = AP.DB()
     local seller = mode == AP.Trend.UP_GREEN
-    local threshold = seller and db.sellThresholdPct or db[kindOf(itemRef).deal]
+    local threshold = seller and AP.DB().sellThresholdPct or AP.Trend.DEAL_PCT
     local gain = seller and pct or -pct
     local color = gain >= threshold and GREEN_FONT_COLOR or gain <= -threshold and RED_FONT_COLOR or YELLOW_FONT_COLOR
     return color:WrapTextInColorCode(text)
@@ -178,7 +178,7 @@ end
 function AP.Trend.Relative(price, itemRef, mode)
     local value, days = AP.Trend.MarketValue(itemRef)
     local pct = AP.Trend.Percent(price, value)
-    return AP.Trend.Colorize(pct, mode, days, itemRef), pct, pct ~= nil and (days == nil or days >= AP.Trend.MIN_DAYS)
+    return AP.Trend.Colorize(pct, mode, days), pct, pct ~= nil and (days == nil or days >= AP.Trend.MIN_DAYS)
 end
 
 -- ===== Deals =====
@@ -187,18 +187,16 @@ function AP.Trend.SalePercent(rate)
     return rate and math.floor(rate * 100 + 0.5)
 end
 
--- Whether a buyer's percentage from AP.Trend.Relative makes a deal, the rows Highlight Deals lights, by the settings
--- of the item's kind: trusted, and at least the kind's Good Buying Price under the market value. With the TSM app's sale
--- rates loaded, TSM must also see the item sell at least the kind's Minimum TSM Sale Rate across the region, the only
--- sale rate TSM publishes, unless the kind ignores it, so an item
--- that rarely sells is no deal however cheap. Auctionator alone knows no sale rate, so it asks for none
+-- Whether a buyer's percentage from AP.Trend.Relative makes a deal, the rows Highlight Deals lights: trusted, and at
+-- least DEAL_PCT under the market value. With the TSM app's sale rates loaded, TSM must also see the item sell at least
+-- its kind's rate across the region, the only sale rate TSM publishes, so an item that rarely sells is no deal however
+-- cheap. Auctionator alone knows no sale rate, so it asks for none
 function AP.Trend.IsDeal(pct, trusted, itemRef)
     if not trusted then return false end
-    local db, kind = AP.DB(), kindOf(itemRef)
-    if pct > -db[kind.deal] then return false end
-    if db[kind.ignore] or not AP.TSM.HasSaleRates() then return true end
+    if pct > -AP.Trend.DEAL_PCT then return false end
+    if not AP.TSM.HasSaleRates() then return true end
     local salePercent = AP.Trend.SalePercent(AP.TSM.SaleRate(itemRef))
-    return salePercent ~= nil and salePercent >= db[kind.rate]
+    return salePercent ~= nil and salePercent >= kindOf(itemRef).rate
 end
 
 -- ===== The player's side =====
