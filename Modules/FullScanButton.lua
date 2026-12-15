@@ -1,9 +1,7 @@
 local _, AP = ...
 
--- "Full Scan" on Auctionator's Shopping tab: starts the full scan Full Scan Reads Every Listing picks, Auctionator's incremental
--- scan of each item's lowest price or its replicate scan of every listing, and shows the scan's progress in its label.
--- While Blizzard holds the next replicate scan back it greys out, and its tooltip says for how long and when the last
--- full scan on the realm finished
+-- "Full Scan" on Auctionator's Shopping tab: starts Auctionator's incremental scan of each item's lowest price and shows
+-- the scan's progress in its label. Its tooltip says when the last full scan on the realm finished
 AP.FullScanButton = {}
 
 local BUTTON_LABEL = "Full Scan"
@@ -17,7 +15,7 @@ local RESULT_SECONDS = 2
 -- The first step for a new player: prices before any percentage can show
 local TIP_TEXT = "Click Full Scan to load today's prices for every percentage and average."
 
-local scanButton, showTip, waitTimer, resetTimer
+local scanButton, showTip, resetTimer
 local lastPercent = 0
 
 -- The scan's label from its start until its result has shown, nil while idle, so a button made mid-scan shows it too
@@ -31,27 +29,6 @@ local function lastScan(finished)
     if type(db.lastFullScan) ~= "table" then db.lastFullScan = {} end
     if finished then db.lastFullScan[realm] = finished end
     return db.lastFullScan[realm]
-end
-
--- A wait in whole minutes, rounded up, as Auctionator's own message counts them
-local function minutesOf(seconds)
-    return math.ceil(seconds / 60)
-end
-
-local function stopWaiting()
-    if waitTimer then
-        waitTimer:Cancel()
-        waitTimer = nil
-    end
-end
-
--- Enabled once Auctionator would start a scan, else greyed; while it shows and waits, one timer enables it again
-local function refresh()
-    stopWaiting()
-    if not scanButton then return end
-    local wait = AP.Bridge.FullScanWait()
-    scanButton:SetEnabled(wait == 0)
-    if wait > 0 and scanButton:IsVisible() then waitTimer = C_Timer.NewTimer(wait, refresh) end
 end
 
 local function setLabel(text)
@@ -112,13 +89,11 @@ AP.Bridge.Listen(scanEvents, function(_, eventName, progress)
     else
         showResult(lastPercent, RED_FONT_COLOR)
     end
-    refresh()
 end)
 
--- Full Scan Reads Every Listing decides whether the button waits, and Full Scan Button whether it shows
+-- Full Scan Button decides whether it shows
 AP.OnSettingsChanged(function()
     if scanButton then scanButton:SetShown(AP.DB().fullScanButton) end
-    refresh()
 end)
 
 -- Blizzard's yellow glowing callout, the one the Auction House uses for its undercut tip
@@ -127,7 +102,7 @@ end)
 -- taint the help tips Blizzard shows later. It shows each time the target shows until the player closes it or uses
 -- the feature, then never again on the account; it hides with the target without being marked. Reset runs before
 -- every Init: only Blizzard's pool resets a tip, and Init leaves `acknowledged` set (HelpTip.lua:419-431, 495, 687),
--- so a tip closed once and brought back by /smv intro would count as seen when it merely hides with its target.
+-- so a tip closed once and brought back by /sav intro would count as seen when it merely hides with its target.
 local function AttachTip(target, text, targetPoint, relativeRegion)
     local tip
     local info = {
@@ -163,7 +138,7 @@ function AP.FullScanButton.Button()
     return scanButton
 end
 
--- /smv intro brings the tip back now while Full Scan shows, otherwise at its next show
+-- /sav intro brings the tip back now while Full Scan shows, otherwise at its next show
 function AP.FullScanButton.ShowTip()
     if showTip and scanButton:IsVisible() then showTip() end
 end
@@ -180,22 +155,14 @@ function AP.FullScanButton.Ensure()
     local button = AP.CreateButton(exportButton, scanLabel or BUTTON_LABEL, BUTTON_WIDTH)
     AP.AttachTooltip(button, function(tooltip)
         GameTooltip_SetTitle(tooltip, BUTTON_LABEL)
-        GameTooltip_AddNormalLine(tooltip, AP.DB().scanEveryListing
-            and "Reads every listing on the Auction House through Auctionator's full scan, so every price and average is current. The Auction House allows one every 15 minutes."
-            or "Reads the lowest price of every item on the Auction House through Auctionator's full scan, so every price and average is current.")
+        GameTooltip_AddNormalLine(tooltip, "Reads the lowest price of every item on the Auction House through Auctionator's full scan, so every price and average is current.")
         local last = lastScan()
         GameTooltip_AddNormalLine(tooltip, last and ("Last full scan: %s ago."):format(AP.Age(last))
             or "No full scan on this realm yet.")
-        local wait = AP.Bridge.FullScanWait()
-        if wait > 0 then
-            GameTooltip_AddErrorLine(tooltip, ("Next full scan in %d |4minute:minutes;."):format(minutesOf(wait)))
-        end
         if AP.Bridge.BlockedBySearch() then
             GameTooltip_AddErrorLine(tooltip, "Wait for the shopping search to finish first.")
         end
     end)
-    -- Greyed while it waits, it still explains itself
-    button:SetMotionScriptsWhileDisabled(true)
     button:SetPoint("LEFT", inset, "LEFT", 0, 0)
     button:SetPoint("BOTTOM", exportButton, "BOTTOM", 0, 0)
     -- Above the button, where the results list leaves room
@@ -205,11 +172,7 @@ function AP.FullScanButton.Ensure()
         retireTip()
         if not AP.Bridge.BlockedBySearch() then AP.Bridge.StartFullScan() end
     end)
-    button:HookScript("OnShow", refresh)
-    button:HookScript("OnHide", stopWaiting)
-
     scanButton = button
     button:SetShown(AP.DB().fullScanButton)
-    refresh()
     return true
 end

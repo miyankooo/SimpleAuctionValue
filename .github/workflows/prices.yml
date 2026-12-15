@@ -3,11 +3,10 @@ name: Prices
 # Asks every WoW Forever Auction House on Blizzard's API for a newer snapshot (.github/prices.py). Blizzard takes one an
 # hour, EU at about :04 and US at about :30. The Cloudflare Worker in Trigger/ starts this a few minutes after each, as
 # GitHub's own schedule, kept as a fallback, starts runs hours late. Only a new snapshot saves the history, each item's
-# hourly lowest prices for 14 days, in the Actions cache and force-pushes the per-region price files as the only commit
-# of the prices branch, where a player's download script picks up theirs. The first new snapshot after 07:00 UTC also
-# uploads both regions as the day's file of the CurseForge project in the repo variable CURSEFORGE_PRICES_PROJECT.
-# Needs the repo secrets BLIZZARD_CLIENT_ID, BLIZZARD_CLIENT_SECRET and CF_API_TOKEN. Run it by hand with
-# `gh workflow run prices.yml`.
+# hourly lowest prices for 14 days, in the Actions cache. The first new snapshot after 07:00 UTC also uploads the addon
+# SimpleAuctionDB with the prices of every house as the day's file of its CurseForge project, the repo variable
+# CURSEFORGE_PRICES_PROJECT. Needs the repo secrets BLIZZARD_CLIENT_ID, BLIZZARD_CLIENT_SECRET and CF_API_TOKEN. Run it
+# by hand with `gh workflow run prices.yml`.
 on:
   schedule:
     - cron: '20 * * * *'
@@ -15,7 +14,7 @@ on:
 
 permissions:
   actions: write
-  contents: write
+  contents: read
 
 concurrency: prices
 
@@ -48,44 +47,32 @@ jobs:
         run: |
           today=$(date -u +%F)
           if [ "$(date -u +%H)" -lt 7 ] || [ "$(cat history/curseforge-day 2>/dev/null)" = "$today" ]; then exit 0; fi
-          folder="$RUNNER_TEMP/zip/SimpleMarketValue_Prices"
-          mkdir -p "$folder"
-          cp "$RUNNER_TEMP/prices/SimpleMarketValue_Prices.toc" "$folder"
-          cat "$RUNNER_TEMP/prices/eu.lua" "$RUNNER_TEMP/prices/us.lua" > "$folder/Prices.lua"
-          version=$(sed -n 's/^## Version: //p' "$folder/SimpleMarketValue_Prices.toc")
-          interface=$(sed -n 's/^## Interface: //p' "$folder/SimpleMarketValue_Prices.toc")
-          (cd "$RUNNER_TEMP/zip" && zip -qr "../SimpleMarketValue_Prices-$version.zip" SimpleMarketValue_Prices)
+          version=$(sed -n 's/^## Version: //p' "$RUNNER_TEMP/prices/SimpleAuctionDB.toc")
+          interface=$(sed -n 's/^## Interface: //p' "$RUNNER_TEMP/prices/SimpleAuctionDB.toc")
+          mkdir -p "$RUNNER_TEMP/zip" && cp -r "$RUNNER_TEMP/prices" "$RUNNER_TEMP/zip/SimpleAuctionDB"
+          (cd "$RUNNER_TEMP/zip" && zip -qr "../SimpleAuctionDB-$version.zip" SimpleAuctionDB)
           # WoW Forever's game version of the toc's Interface, such as 1.60.1 for 16001
           game_versions=$(curl -fsS -H "X-Api-Token: $CF_API_TOKEN" https://wow.curseforge.com/api/game/versions \
             | jq -c --arg interface "$interface" '[.[] | select(.gameVersionTypeID == 88568 and .apiVersion == $interface) | .id]')
           metadata=$(jq -nc --arg version "$version" --argjson game_versions "$game_versions" '{displayName: $version,
             changelog: "Auction prices of every WoW Forever Auction House up to \($version) UTC.", changelogType: "text",
-            gameVersions: $game_versions, releaseType: "release",
-            relations: {projects: [{slug: "simple-market-value", type: "requiredDependency"}]}}')
+            gameVersions: $game_versions, releaseType: "release"}')
           curl -fsS -H "X-Api-Token: $CF_API_TOKEN" --form-string "metadata=$metadata" \
-            -F "file=@$RUNNER_TEMP/SimpleMarketValue_Prices-$version.zip" \
+            -F "file=@$RUNNER_TEMP/SimpleAuctionDB-$version.zip" \
             "https://wow.curseforge.com/api/projects/$PROJECT/upload-file"
           echo "$today" > history/curseforge-day
 
+      # Only the newest history stays cached
       - if: steps.prices.outputs.changed
         uses: actions/cache/save@v6
         with:
           path: history
           key: prices-history-${{ github.run_id }}
 
-      # One commit on an orphan branch, so the repo never grows with the price files; then only the newest history
-      # stays cached
       - if: steps.prices.outputs.changed
         env:
           GH_TOKEN: ${{ github.token }}
           KEEP: prices-history-${{ github.run_id }}
         run: |
-          git checkout -q --orphan prices
-          git rm -rqf .
-          cp "$RUNNER_TEMP"/prices/* .
-          git add ./*.lua ./*.toc
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -qm "Prices of $(date -u '+%Y-%m-%d %H:%M') UTC"
-          git push -qf origin prices
           gh cache list --key prices-history- --limit 100 --json id,key --jq ".[] | select(.key != \"$KEEP\") | .id" \
             | xargs -r -n1 gh cache delete

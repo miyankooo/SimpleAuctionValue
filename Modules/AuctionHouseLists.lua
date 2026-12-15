@@ -81,10 +81,10 @@ end
 local function fillHeaderTooltip(tooltip)
     GameTooltip_SetTitle(tooltip, AP.Trend.HEADER)
     GameTooltip_AddNormalLine(tooltip, ("Each price against %s, in percent. Green marks a good price for this list, "
-        .. "red a poor one, and grey rests on under %d days of Auctionator prices."):format(AP.Trend.ReferenceName(),
+        .. "red a poor one, and grey rests on under %d days of prices."):format(AP.Trend.ReferenceName(),
         AP.Trend.MIN_DAYS))
     GameTooltip_AddNormalLine(tooltip, "Blizzard's lists sort only by their own columns. Auctionator's Shopping tab "
-        .. "sorts by this one. Type /smv and pick Measure Against on the Auction House page to change what it measures "
+        .. "sorts by this one. Type /sav and pick Measure Against on the Auction House page to change what it measures "
         .. "against.")
 end
 

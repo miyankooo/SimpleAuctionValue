@@ -6,7 +6,7 @@ AP.BagGlow = {}
 -- while Glow Items Worth Selling is ticked
 local function favorable(itemLink)
     if not AP.DB().bagGlow then return false end
-    local _, pct, trusted = AP.Trend.Relative(AP.Bridge.AuctionPrice(itemLink), itemLink)
+    local _, pct, trusted = AP.Trend.Relative(AP.Trend.LatestPrice(itemLink), itemLink)
     return trusted and pct >= AP.DB().sellThresholdPct
 end
 

@@ -1,11 +1,11 @@
 ## Interface: 16001
-## Title: Simple Market Value TSM
-## Notes: Reads the TSM desktop app's data for Simple Market Value. Simple Market Value loads it only where TSM's AppHelper folder is installed.
+## Title: Simple Auction Value TSM
+## Notes: Reads the TSM desktop app's data for Simple Auction Value. Simple Auction Value loads it only where TSM's AppHelper folder is installed.
 ## Author: miyanko
 ## Version: @project-version@
 ## Category: Auctions
 ## IconTexture: Interface\Icons\ability_racial_timeismoney
-## Dependencies: SimpleMarketValue
+## Dependencies: SimpleAuctionValue
 ## LoadOnDemand: 1
 
 Hand.lua

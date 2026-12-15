@@ -1,8 +1,9 @@
-"""Hourly WoW Forever auction prices for Simple Market Value, from Blizzard's Game Data API.
+"""Hourly WoW Forever auction prices for Simple Auction Value, from Blizzard's Game Data API.
 
 Asks every Auction House of each region for a snapshot newer than the one it has, keeps each item's lowest price per
-hourly snapshot for 14 days, one file per snapshot, and writes one Lua file per region that the in-game helper
-SimpleMarketValue_Prices loads. Writes nothing when no house has a new snapshot, so a frequent schedule costs little. Per item ID, all variants together:
+hourly snapshot for 14 days, one file per snapshot, and writes the addon SimpleAuctionDB: a toc and one Lua file with
+every house of both regions. Writes nothing when no house has a new snapshot, so a frequent schedule costs little. Per
+item ID, all variants together:
 the lowest buyout or commodity unit price of the latest snapshot, empty when none is listed; then for the last 7 and
 the last 14 days, which the player picks between, the average of the hourly lowest prices without the cheapest and
 dearest 20% of hours and how many hours had a listing.
@@ -40,13 +41,13 @@ HOUSES = {
 }
 
 TOC = """## Interface: {interface}
-## Title: Simple Market Value Prices
-## Notes: Auction prices of every WoW Forever Auction House for Simple Market Value, from Blizzard's auction API.
+## Title: Simple Auction DB
+## Notes: Hourly auction prices and 14 days of price history of every WoW Forever Auction House for Simple Auction Value, from Blizzard's auction API.
 ## Author: miyanko
 ## Version: {version}
 ## Category: Auctions
 ## IconTexture: Interface\\Icons\\ability_racial_timeismoney
-## Dependencies: SimpleMarketValue
+## Dependencies: SimpleAuctionValue
 ## LoadOnDemand: 1
 
 Prices.lua
@@ -157,7 +158,7 @@ def house_line(region, house_id, house_dir):
     items = ";".join(f"{item_id}:{newest.get(str(item_id), '')}:{windows(prices)}"
                      for item_id, prices in sorted(hourly.items()))
     ruleset, faction = HOUSES[house_id]
-    return f'SimpleMarketValue_LoadPrices("{region.upper()}", "{ruleset}-{faction}", {times[-1]}, "{items}")\n'
+    return f'SimpleAuctionValue_LoadPrices("{region.upper()}", "{ruleset}-{faction}", {times[-1]}, "{items}")\n'
 
 
 def main(history_dir, output_dir):
@@ -182,19 +183,20 @@ def main(history_dir, output_dir):
         print("No new snapshot")
         return
 
-    # Every line is rebuilt from the snapshots, which takes seconds and only follows a new snapshot
+    # Every line is rebuilt from the snapshots, which takes seconds and only follows a new snapshot. Both regions go in
+    # one file, of which the addon keeps the player's own house
     os.makedirs(output_dir, exist_ok=True)
-    for region in REGIONS:
-        with open(os.path.join(output_dir, f"{region}.lua"), "w") as file:
-            file.write("-- Simple Market Value's hourly prices, written by .github/prices.py\n")
+    with open(os.path.join(output_dir, "Prices.lua"), "w") as file:
+        file.write("-- Simple Auction Value's hourly prices, written by .github/prices.py\n")
+        for region in REGIONS:
             for house_id in HOUSES:
                 house_dir = houses[region, house_id]
                 if snapshot_times(house_dir):
                     file.write(house_line(region, house_id, house_dir))
                     print(f"{region} {house_id} {'-'.join(HOUSES[house_id])}: {len(snapshot_times(house_dir))} snapshots")
-    with open("SimpleMarketValue.toc") as file:
+    with open("SimpleAuctionValue.toc") as file:
         interface = re.search(r"^## Interface: (\d+)", file.read(), re.M).group(1)
-    with open(os.path.join(output_dir, "SimpleMarketValue_Prices.toc"), "w") as file:
+    with open(os.path.join(output_dir, "SimpleAuctionDB.toc"), "w") as file:
         file.write(TOC.format(interface=interface, version=time.strftime("%Y.%m.%d.%H%M", time.gmtime())))
 
 

@@ -1,21 +1,21 @@
 ## Interface: 16001
-## Title: Simple Market Value
-## Notes: Shows every auction price against its market value, the 14-day average of Auctionator's scans. Optional: adds TSM's market value and sale rate from the TSM desktop app.
+## Title: Simple Auction Value
+## Notes: Its own auction prices and 14-day price history for your Auction House: every price against its Avg Min Buyout. Optional: adds TSM's market value and sale rate from the TSM desktop app.
 ## Author: miyanko
 ## Version: @project-version@
 ## Category: Auctions
 ## IconTexture: Interface\Icons\ability_racial_timeismoney
 ## X-Curse-Project-ID: 1785941
 ## Dependencies: Auctionator
-## SavedVariables: SimpleMarketValueDB
-## AddonCompartmentFunc: SimpleMarketValue_CompartmentClick
-## AddonCompartmentFuncOnEnter: SimpleMarketValue_CompartmentEnter
-## AddonCompartmentFuncOnLeave: SimpleMarketValue_CompartmentLeave
+## SavedVariables: SimpleAuctionValueSettings
+## AddonCompartmentFunc: SimpleAuctionValue_CompartmentClick
+## AddonCompartmentFuncOnEnter: SimpleAuctionValue_CompartmentEnter
+## AddonCompartmentFuncOnLeave: SimpleAuctionValue_CompartmentLeave
 
 Modules\Init.lua
 Modules\Bridge.lua
-Modules\ScanPrices.lua
 Modules\TSM.lua
+Modules\Prices.lua
 Modules\PriceHistory.lua
 Modules\Tooltip.lua
 Modules\TrendColumn.lua

@@ -1,41 +1,102 @@
-local addonName, AP = ...
+local _, AP = ...
 
--- The first load on an account says what the addon does and links to its settings, once. The line waits for login,
--- when the settings exist and the client's own load lines are already in chat.
+-- A guide dialog on how the addon gets and shows its prices, once per account at login after an install or an update
+-- that changed how it works, and again with /sav intro. Blizzard's dialog chrome as its channel popup uses it
+-- (Blizzard_Channels/Mainline/CreateChannelPopup.xml)
 
--- Blizzard reserves the addon link type for addons and hands every click on one to all of them through one
--- EventRegistry event (ItemRefHandlersShared.lua). Gold is the colour of Blizzard's own action links in chat, such as
--- club invites (ItemRef.lua).
-local LINK = LinkTypes.AddOn .. ":" .. addonName
+-- Raised whenever the guide's message changes, so every account sees the new one once
+local GUIDE_VERSION = 1
 
-local function SurfaceLink(label)
-    return NORMAL_FONT_COLOR:WrapTextInColorCode(LinkUtil.FormatLink(LinkTypes.AddOn, "[" .. label .. "]", addonName))
+local SECTIONS = {
+    { "Its Own Prices", AP.title .. " reads the lowest price of every item on your faction's Auction House from "
+        .. "Blizzard's auction data, every hour. No scan needed." },
+    { "14 Days of History", "Each item's Avg Min Buyout is the average of its hourly lowest prices over the last 7 or "
+        .. "14 days, as you pick, without the cheapest and dearest fifth of the hours. Every percentage measures against it." },
+    { "Where It Shows", "Item tooltips show the latest price, the Avg Min Buyout and how far the latest price sits from "
+        .. "it. In the Auction House, the Relative column and the deal glows go by the same figures." },
+    { "Auctionator and TSM", "Your Auctionator scans and the TSM desktop app add their own figures in their own tooltip "
+        .. "sections. Pick each line on the Tooltip settings page." },
+    { "Staying Current", "Simple Auction DB, which the CurseForge app installs with it, brings new prices once a day. They "
+        .. "show after your next login or /reload." },
+}
+
+-- Dialog metrics from the design rules: width 440, content 24 in from the sides and 40 from the top, sections 24
+-- apart, a heading 8 above its body, a 24 px button row a section break under the text and 24 above the bottom
+local WIDTH, SIDE, TOP, SECTION, GAP, BUTTON = 440, 24, 40, 24, 8, 24
+
+local dialog
+
+local function build()
+    dialog = CreateFrame("Frame", "SimpleAuctionValueGuide", UIParent)
+    dialog:SetFrameStrata("DIALOG")
+    dialog:SetToplevel(true)
+    dialog:SetClampedToScreen(true)
+    dialog:SetMovable(true)
+    dialog:EnableMouse(true)
+    dialog:RegisterForDrag("LeftButton")
+    dialog:SetScript("OnDragStart", dialog.StartMoving)
+    dialog:SetScript("OnDragStop", dialog.StopMovingOrSizing)
+    dialog:SetPoint("CENTER")
+    dialog:Hide()
+    tinsert(UISpecialFrames, dialog:GetName())
+
+    CreateFrame("Frame", nil, dialog, "DialogBorderTemplate")
+    CreateFrame("Frame", nil, dialog, "DialogHeaderTemplate"):Setup(AP.title)
+    local close = CreateFrame("Button", nil, dialog, "UIPanelCloseButton")
+    -- 2 px in from the corner, as the channel popup's close button (CreateChannelPopup.xml:73-75)
+    close:SetPoint("TOPRIGHT", -2, -2)
+    close:SetScript("OnClick", function() dialog:Hide() end)
+
+    local column, y = WIDTH - 2 * SIDE, TOP
+    for index, section in ipairs(SECTIONS) do
+        if index > 1 then y = y + SECTION end
+        local heading = dialog:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        heading:SetPoint("TOPLEFT", SIDE, -y)
+        heading:SetText(section[1])
+        y = y + math.ceil(heading:GetStringHeight() / 4) * 4 + GAP
+        local body = dialog:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        body:SetPoint("TOPLEFT", SIDE, -y)
+        body:SetWidth(column)
+        body:SetJustifyH("LEFT")
+        body:SetSpacing(4)
+        body:SetText(section[2])
+        y = y + math.ceil(body:GetStringHeight() / 4) * 4
+    end
+
+    -- Each button fits its text with a dialog's padding on both sides, rounded up to the 8 px grid
+    local function fit(button)
+        button:SetSize(math.ceil((button:GetFontString():GetStringWidth() + 2 * SIDE) / 8) * 8, BUTTON)
+    end
+    local okay = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate")
+    okay:SetText(OKAY)
+    fit(okay)
+    okay:SetPoint("BOTTOMRIGHT", -SIDE, SIDE)
+    okay:SetScript("OnClick", function() dialog:Hide() end)
+    local settings = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate")
+    settings:SetText(SETTINGS)
+    fit(settings)
+    settings:SetPoint("RIGHT", okay, "LEFT", -GAP, 0)
+    settings:SetScript("OnClick", function()
+        dialog:Hide()
+        AP.OpenSettings()
+    end)
+
+    dialog:SetSize(WIDTH, math.ceil((y + SECTION + BUTTON + SIDE) / 8) * 8)
 end
 
--- Auctionator is a toc dependency, so the client only runs this with it, and everything works on its scans alone.
--- Without the TSM desktop app's data the line ends with what the app would add, as an extra, never a need
-local TSM_HINT = "Optional: the TSM desktop app adds TSM's market value for your Auction House and its sale rate to the tooltip."
-
-function AP.PrintWelcome()
-    local line = "Shows how every auction price compares to its market value, in tooltips and auction lists. Open the "
-        .. SurfaceLink(SETTINGS) .. " or type /smv to set when items to sell and deals glow green. Click Full Scan "
-        .. "on Auctionator's Shopping tab first, so prices exist."
-    if not (AP.TSM.HasMarketValues() or AP.TSM.HasSaleRates()) then line = line .. " " .. TSM_HINT end
-    AP.Print(line)
+function AP.ShowGuide()
+    if not dialog then build() end
+    dialog:Show()
+    AP.DB().guideSeen = GUIDE_VERSION
 end
 
--- The welcome line now, and the help tip again: at once while Full Scan shows, otherwise at its next show
+-- The guide now, and the Full Scan help tip again: at once while Full Scan shows, otherwise at its next show
 function AP.ReplayIntro()
-    AP.PrintWelcome()
+    AP.ShowGuide()
     AP.DB().tipSeen = nil
     AP.FullScanButton.ShowTip()
 end
 
--- Another addon's link may be secret, so it is checked before the comparison.
-EventRegistry:RegisterCallback("SetItemRef", function(_, link)
-    if AP.CanAccess(link) and link == LINK then AP.OpenSettings() end
-end, AP)
-
 EventUtil.ContinueOnPlayerLogin(function()
-    if AP.firstRun then AP.PrintWelcome() end
+    if AP.DB().guideSeen ~= GUIDE_VERSION then AP.ShowGuide() end
 end)

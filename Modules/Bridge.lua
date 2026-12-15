@@ -64,6 +64,11 @@ function AP.Bridge.PriceHistory(dbKey)
     return ok and type(history) == "table" and history or {}
 end
 
+-- Auctionator's scan day of now, the rawDay its rows carry: days since its SCAN_DAY_0
+function AP.Bridge.Today()
+    return math.floor((time() - Auctionator.Constants.SCAN_DAY_0) / 86400)
+end
+
 -- Whole scan days since the key's newest price, the age Auctionator's own tooltip shows; nil without history
 function AP.Bridge.PriceAge(dbKey)
     local db = Auctionator.Database
@@ -84,8 +89,7 @@ end
 
 -- This realm's table in one of the addon's saved per-realm stores, db[name][realm], made at its first use; nil before
 -- Auctionator has named the realm. The first use in a session also tidies the store: expire(entries) drops what has
--- aged out of every realm's table, and a table left empty goes. Up to 2.10.0 the stores were bound before login under
--- the client's realm name, which Forever leaves empty, so both factions shared the table under "": it goes too
+-- aged out of every realm's table, and a table left empty goes
 local realmTables = {}
 
 function AP.Bridge.RealmTable(name, expire)
@@ -96,7 +100,6 @@ function AP.Bridge.RealmTable(name, expire)
     local db = AP.DB()
     if type(db[name]) ~= "table" then db[name] = {} end
     local store = db[name]
-    store[""] = nil
     for key, entries in pairs(store) do
         if type(entries) == "table" then expire(entries) end
         if type(entries) ~= "table" or (key ~= realm and next(entries) == nil) then store[key] = nil end
@@ -114,7 +117,7 @@ end
 -- ===== Price times =====
 -- Auctionator keeps one row per day and no time of day, so the addon notes when each key last got a price: every
 -- SetPrice, from Auctionator's scans, its sell searches and Sale Scan alike. Kept per realm, like Auctionator's own
--- database, and for the 14 days the average looks back
+-- database, and for the 14 days the average looks back at most
 local SEEN_KEEP_SECONDS = 14 * 86400
 
 local function expireSeen(times)
@@ -138,12 +141,6 @@ hooksecurefunc(Auctionator.DatabaseMixin, "SetPrice", function(_, dbKey)
     local times = seenTimes()
     if times and dbKey ~= nil then times[dbKey] = time() end
 end)
-
--- Calls fn(itemIndexes) after every ProcessScan, Auctionator's write of one scan to its database: price-database key
--- to a list of { price = unit price, available = units } (Source/Database/Mixin.lua). On the mixin, as for SetPrice
-function AP.Bridge.AfterProcessScan(fn)
-    hooksecurefunc(Auctionator.DatabaseMixin, "ProcessScan", function(_, itemIndexes) fn(itemIndexes) end)
-end
 
 -- When a key last got a price on this realm, as time(); nil when the addon never saw it
 function AP.Bridge.SeenTime(dbKey)
@@ -171,6 +168,18 @@ function AP.Bridge.AfterPriceLines(fn)
     end)
 end
 
+-- Hands Auctionator's Auction line to fn(tooltip, price, countString) on each tooltip takes(tooltip) accepts, instead of
+-- letting Auctionator add it, so the line can stand in the addon's own Auctionator section; other tooltips keep it.
+-- Bound items get no line, as in Auctionator. Auctionator looks the function up at every call, so the swap takes
+function AP.Bridge.TakeAuctionLine(takes, fn)
+    local addAuctionTip = Auctionator.Tooltip and Auctionator.Tooltip.AddAuctionTip
+    if not addAuctionTip then return end
+    Auctionator.Tooltip.AddAuctionTip = function(tooltip, price, countString, cannotAuction, ...)
+        if not takes(tooltip) then return addAuctionTip(tooltip, price, countString, cannotAuction, ...) end
+        if not cannotAuction then fn(tooltip, price, countString) end
+    end
+end
+
 -- ===== Event bus =====
 -- Subscribe a handler for the whole session; listeners are tables with a ReceiveEvent method, called as (listener, eventName, ...)
 function AP.Bridge.Listen(events, handler)
@@ -180,31 +189,19 @@ function AP.Bridge.Listen(events, handler)
 end
 
 -- ===== Auction house =====
--- Seconds left until the next full scan may start, 0 once it would. Only the replicate scan waits: Blizzard allows one
--- every 15 minutes, and Auctionator counts them from the last one's start (AuctionatorFullScanFrameMixin:CanInitiate,
--- from Auctionator.SavedState.TimeOfLastReplicateScan)
-local REPLICATE_INTERVAL = 15 * 60
-function AP.Bridge.FullScanWait()
-    local last = Auctionator.SavedState and Auctionator.SavedState.TimeOfLastReplicateScan
-    if not AP.DB().scanEveryListing or type(last) ~= "number" then return 0 end
-    return math.max(0, REPLICATE_INTERVAL - (time() - last))
-end
-
--- Start the full scan Full Scan Reads Every Listing picks, whatever Auctionator's own "Alternate Scan Mode" says: by default its
--- incremental scan, which reads each item's lowest price through the browse list, or ticked its replicate scan, which
--- reads every listing the scan prices need. Both scan frames exist once the Auction House has opened
+-- Start Auctionator's incremental scan, which reads each item's lowest price through the browse list, whatever
+-- Auctionator's own "Alternate Scan Mode" says. Its scan frame exists once the Auction House has opened
 function AP.Bridge.StartFullScan()
-    local state = Auctionator.State
-    local scanFrame = AP.DB().scanEveryListing and state.FullScanFrameRef or state.IncrementalScanFrameRef
+    local scanFrame = Auctionator.State.IncrementalScanFrameRef
     if scanFrame then scanFrame:InitiateScan() end
 end
 
--- The incremental scan pages the client's one browse list, as a shopping search does, so it waits for a running search;
--- the replicate scan reads its own list and always starts. Auctionator's own scan button never meets a running search,
--- since leaving the Shopping tab stops it (AuctionatorShoppingTabFrameMixin:OnHide)
+-- The incremental scan pages the client's one browse list, as a shopping search does, so it waits for a running search.
+-- Auctionator's own scan button never meets a running search, since leaving the Shopping tab stops it
+-- (AuctionatorShoppingTabFrameMixin:OnHide)
 function AP.Bridge.BlockedBySearch()
     local shoppingFrame = AuctionatorShoppingFrame
-    return not AP.DB().scanEveryListing and shoppingFrame ~= nil and shoppingFrame.searchRunning == true
+    return shoppingFrame ~= nil and shoppingFrame.searchRunning == true
 end
 
 -- Single-item search through Auctionator's retrying scanner, with owned auctions split out as Auctionator's own searches do; gear uses the sell search so every suffix variant answers

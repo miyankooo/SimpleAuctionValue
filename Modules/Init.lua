@@ -5,12 +5,12 @@ AP.title = C_AddOns.GetAddOnMetadata(addonName, "Title")
 
 -- Setting defaults; the settings panel uses the same keys as its variable keys
 AP.Defaults = {
-    -- Full Scan reads each item's lowest price, with no wait between scans; ticked, every listing, once per 15 minutes
-    scanEveryListing = false,
-    -- What the auction lists' percentages, the deal glows and the bag glow measure against: TSM's Market Value of the
-    -- player's own Auction House, TSM's region sale average, the Simple Market Value or Auctionator's 14-day average
-    -- (AP.Trend.MarketValue)
-    listReference = "market",
+    -- What the auction lists' percentages, the deal glows and the bag glow measure against: the Avg Min Buyout of the
+    -- hourly prices or Auctionator's scans, TSM's Market Value of the player's own Auction House or TSM's region sale
+    -- average (AP.Trend.MarketValue)
+    measureAgainst = "average",
+    -- Days of lowest prices the Avg Min Buyout averages, 7 or 14
+    averageDays = 7,
     -- Each feature in the Auction House, all on by default: the Relative column in Auctionator's lists and in
     -- Blizzard's, the deal glows, the glow on items worth selling, and the Full Scan and Sale Scan buttons
     columnAuctionator = true,
@@ -29,8 +29,13 @@ AP.Defaults = {
     otherDealPct = 20,
     otherSaleRatePct = 80,
     otherIgnoreSaleRate = false,
-    -- Each row the addon adds to item tooltips. The core rows show by default; the 60-day historical price and the
-    -- units sold per day are extras
+    -- The tooltip's sections in order, then each row the addon adds to them. The core rows show by default; TSM's
+    -- other figures are extras
+    tooltipOrder = "sav auctionator tsm",
+    tooltipHourlyAuction = true,
+    tooltipHourlyAverage = true,
+    tooltipHourlyTrend = true,
+    tooltipAuctionatorAuction = true,
     tooltipAverage = true,
     tooltipAverageTrend = true,
     tooltipMarketValue = true,
@@ -40,29 +45,11 @@ AP.Defaults = {
     tooltipRegionSaleTrend = true,
     tooltipSaleRate = true,
     tooltipSoldPerDay = false,
-    tooltipSimple = false,
-    tooltipSimpleTrend = false,
-}
-
--- Keys of earlier versions, each with the key that took it over, or false where nothing did. Up to 2.6.0 a deal's
--- thresholds and sale rates were kept per commodity and item, beside one Deal Threshold for the rest; the per-kind
--- ones and the Highlight Deals switch carry over to the new keys once, and the old keys go. Up to 2.10.0 the TSM rows
--- showed the region sale average; their switches carry over to the Market Value rows that took their place, and the
--- region sale average came back as rows of its own, shown by default, so the brief off switch of its first row goes.
--- The rest are the first deal settings and Sale Assist's deposit rates, which nothing reads any more
-local RENAMED = {
-    greatDealGearPct = "gearDealPct",
-    greatDealGearRatePct = "gearSaleRatePct",
-    greatDealCommodityPct = "otherDealPct",
-    greatDealCommodityRatePct = "otherSaleRatePct",
-    dealThresholdPct = false,
-    greatDeals = "highlightDeals",
-    tooltipSaleAverage = "tooltipMarketValue",
-    tooltipSaleTrend = "tooltipMarketTrend",
-    tooltipRegionSaleAverage = false,
-    greatDealThresholdPct = false,
-    greatDealSaleRatePct = false,
-    depositRates = false,
+    tooltipMinBuyout = false,
+    tooltipRecent = false,
+    tooltipNumAuctions = false,
+    tooltipRegionMarket = false,
+    tooltipRegionHistorical = false,
 }
 
 -- The table last seeded, so the defaults are filled once per saved table instead of on every call
@@ -70,26 +57,20 @@ local seededDB
 
 -- Account-wide store for the settings. Seeds missing defaults itself, so readers never see nil even before the settings panel registers
 function AP.DB()
-    if type(SimpleMarketValueDB) ~= "table" then
-        SimpleMarketValueDB = {}
+    if type(SimpleAuctionValueSettings) ~= "table" then
+        SimpleAuctionValueSettings = {}
     end
-    if seededDB ~= SimpleMarketValueDB then
-        for old, new in pairs(RENAMED) do
-            if new and SimpleMarketValueDB[new] == nil then SimpleMarketValueDB[new] = SimpleMarketValueDB[old] end
-            SimpleMarketValueDB[old] = nil
-        end
+    if seededDB ~= SimpleAuctionValueSettings then
         for key, value in pairs(AP.Defaults) do
-            if SimpleMarketValueDB[key] == nil then SimpleMarketValueDB[key] = value end
+            if SimpleAuctionValueSettings[key] == nil then SimpleAuctionValueSettings[key] = value end
         end
-        seededDB = SimpleMarketValueDB
+        seededDB = SimpleAuctionValueSettings
     end
-    return SimpleMarketValueDB
+    return SimpleAuctionValueSettings
 end
 
--- An absent saved table at load marks the account's first run, which the welcome line waits for. The table is made
--- now, so the next login is no first run
+-- The saved table is made at load, so readers find it filled
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
-    AP.firstRun = SimpleMarketValueDB == nil
     AP.DB()
 end)
 
@@ -106,6 +87,23 @@ end
 function AP.SettingsChanged()
     AP.settingsRevision = AP.settingsRevision + 1
     for _, fn in ipairs(settingsListeners) do fn() end
+end
+
+-- The player's own Auction House as TSM and the hourly prices name it: the ruleset, then the faction, such as
+-- PvP-Alliance (TSM's LibTSMWoW Util/SessionInfo.lua)
+function AP.HouseKey()
+    local isActive, rule = C_GameRules.IsGameRuleActive, Enum.GameRule
+    local roleplay, pvp = isActive(rule.RPRuleset), isActive(rule.PvPRuleset)
+    local ruleset = isActive(rule.HardcoreRuleset) and "Hardcore" or roleplay and pvp and "Roleplay PvP"
+        or roleplay and "Roleplay" or pvp and "PvP" or "Normal"
+    return ruleset .. "-" .. UnitFactionGroup("player")
+end
+
+-- The item ID of a link, an item string such as i:2589 or an auction item key; nil for anything else
+function AP.ItemID(itemRef)
+    if type(itemRef) == "table" then return itemRef.itemID end
+    if type(itemRef) == "string" then return tonumber(itemRef:match("item:(%d+)") or itemRef:match("^i:(%d+)")) end
+    return nil
 end
 
 -- "13m" for a time(): minutes within the hour, hours within the day, days after that

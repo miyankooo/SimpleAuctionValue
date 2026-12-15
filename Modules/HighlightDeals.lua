@@ -111,7 +111,7 @@ local function fillTooltip(tooltip)
     GameTooltip_AddNormalLine(tooltip, "Ticked, deals glow green in every buy list: "
         .. kindRule(AP.Trend.GEAR, "gear", average, rates) .. ", and "
         .. kindRule(AP.Trend.OTHER, "all other items", "it", rates)
-        .. ". The number counts the deals in these results. Type /smv to change what counts as a deal.")
+        .. ". The number counts the deals in these results. Type /sav to change what counts as a deal.")
 end
 
 -- After Full Scan on the Export Results row, or in its place while Full Scan Button is unticked

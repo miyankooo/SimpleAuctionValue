@@ -1,8 +1,8 @@
-package-as: SimpleMarketValue
+package-as: SimpleAuctionValue
 
 # The load-on-demand helper that reads the TSM desktop app's data ships as its own folder beside the addon
 move-folders:
-  SimpleMarketValue/SimpleMarketValue_TSM: SimpleMarketValue_TSM
+  SimpleAuctionValue/SimpleAuctionValue_TSM: SimpleAuctionValue_TSM
 
 manual-changelog:
   filename: CHANGELOG.md
@@ -10,7 +10,6 @@ manual-changelog:
 
 ignore:
   - release-please-config.json
-  - Tools
   - Trigger
 
 required-dependencies:
