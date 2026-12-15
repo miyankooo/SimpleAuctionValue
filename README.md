@@ -4,7 +4,7 @@
 
 Its own auction prices and 14-day price history for every WoW Forever Auction House, right in Blizzard's Auction House.
 
-- **Delivers** its own prices: the lowest price of every item on your faction's Auction House, every hour, from Blizzard
+- **Delivers** its own prices: the lowest price of every item on your faction's Auction House for every hour, from Blizzard, new each day
 - **Keeps** 14 days of hourly price history and calculates each item's Avg Min Buyout over 7 or 14 days, as you pick
 - **Shows** every auction price as a % of it, in tooltips and Blizzard's auction lists
 
