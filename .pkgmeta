@@ -14,6 +14,7 @@ ignore:
 
 required-dependencies:
   - auctionator
+  - simple-auction-db
 
 optional-dependencies:
   - tradeskill-master

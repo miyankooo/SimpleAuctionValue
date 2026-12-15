@@ -47,6 +47,7 @@ TOC = """## Interface: {interface}
 ## Version: {version}
 ## Category: Auctions
 ## IconTexture: Interface\\Icons\\ability_racial_timeismoney
+## X-Curse-Project-ID: 1876923
 ## Dependencies: SimpleAuctionValue
 ## LoadOnDemand: 1
 
