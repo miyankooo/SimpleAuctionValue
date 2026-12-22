@@ -1,5 +1,3 @@
-<img src="https://raw.githubusercontent.com/miyankooo/SimpleAuctionValue/main/.github/icon.png" width="64" height="64" alt="">
-
 # Simple Auction Value
 
 Standalone auction prices, live in-game spot scans and 14-day price history for every WoW Forever Auction House, right in Blizzard's Auction House.
