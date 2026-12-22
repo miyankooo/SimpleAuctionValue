@@ -3,7 +3,7 @@ name: Prices
 # Asks every WoW Forever Auction House on Blizzard's API for a newer snapshot (.github/prices.py). Blizzard takes one an
 # hour, EU at about :04 and US at about :30. The Cloudflare Worker in Trigger/ starts this a few minutes after each, as
 # GitHub's own schedule, kept as a fallback, starts runs hours late. Only a new snapshot saves the history, each item's
-# hourly lowest prices for 14 days, in the Actions cache. The first new snapshot after 07:00 UTC also uploads the addon
+# hourly lowest prices for 14 days, in the Actions cache. The first new snapshot after 17:00 UTC also uploads the addon
 # SimpleAuctionDB with the prices of every house as the day's file of its CurseForge project, the repo variable
 # CURSEFORGE_PRICES_PROJECT. Needs the repo secrets BLIZZARD_CLIENT_ID, BLIZZARD_CLIENT_SECRET and CF_API_TOKEN. Run it
 # by hand with `gh workflow run prices.yml`.
@@ -46,7 +46,7 @@ jobs:
           PROJECT: ${{ vars.CURSEFORGE_PRICES_PROJECT }}
         run: |
           today=$(date -u +%F)
-          if [ "$(date -u +%H)" -lt 7 ] || [ "$(cat history/curseforge-day 2>/dev/null)" = "$today" ]; then exit 0; fi
+          if [ "$(date -u +%H)" -lt 17 ] || [ "$(cat history/curseforge-day 2>/dev/null)" = "$today" ]; then exit 0; fi
           version=$(sed -n 's/^## Version: //p' "$RUNNER_TEMP/prices/SimpleAuctionDB.toc")
           interface=$(sed -n 's/^## Interface: //p' "$RUNNER_TEMP/prices/SimpleAuctionDB.toc")
           mkdir -p "$RUNNER_TEMP/zip" && cp -r "$RUNNER_TEMP/prices" "$RUNNER_TEMP/zip/SimpleAuctionDB"
