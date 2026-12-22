@@ -13,8 +13,8 @@ ignore:
   - Trigger
 
 required-dependencies:
-  - auctionator
   - simple-auction-db
 
 optional-dependencies:
+  - auctionator
   - tradeskill-master

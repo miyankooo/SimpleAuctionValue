@@ -1,13 +1,13 @@
 local _, AP = ...
 
--- Each returns true once its piece is in place in Auctionator's frames
+-- Each returns true once its piece is in place in Blizzard's Auction House and (when loaded) Auctionator's frames
 local ENSURES = {
     AP.SaleScan.Ensure,
     AP.FullScanButton.Ensure,
     AP.HighlightDeals.Ensure,
 }
 
--- Retry until every piece is in place; Auctionator creates the host frames on or shortly after the first AH open
+-- Retry until every piece is in place; Auctionator creates its host frames on or shortly after the first AH open
 local function ensureButtons(attempt)
     local ready = true
     for _, ensure in ipairs(ENSURES) do

@@ -1,7 +1,7 @@
 local _, AP = ...
 
--- "Full Scan" on Auctionator's Shopping tab: starts Auctionator's incremental scan of each item's lowest price and shows
--- the scan's progress in its label. Its tooltip says when the last full scan on the realm finished
+-- "Full Scan" on Blizzard's Buy tab and (when installed) Auctionator's Shopping tab: runs our own standalone browse
+-- scan (AP.Scan) to capture live spot prices for every item on the Auction House and shows scan progress in its label.
 AP.FullScanButton = {}
 
 local BUTTON_LABEL = "Full Scan"
@@ -12,28 +12,22 @@ local BUTTON_WIDTH = 112
 -- How long the final percentage stays before the label returns to Full Scan
 local RESULT_SECONDS = 2
 
--- The first step for a new player: prices before any percentage can show
-local TIP_TEXT = "Click Full Scan to load today's prices for every percentage and average."
+local TIP_TEXT = "Click Full Scan to load live spot prices for every item on the Auction House."
 
-local scanButton, showTip, resetTimer
+local blizzardButton, auctionatorButton
+local tips = {}
+local resetTimer
 local lastPercent = 0
-
--- The scan's label from its start until its result has shown, nil while idle, so a button made mid-scan shows it too
 local scanLabel
 
--- When this realm's last full scan finished, as time(), nil without one; with a time, notes it. Kept per realm,
--- like Auctionator's own database
-local function lastScan(finished)
-    local db, realm = AP.DB(), AP.Bridge.Realm()
-    if not realm then return nil end
-    if type(db.lastFullScan) ~= "table" then db.lastFullScan = {} end
-    if finished then db.lastFullScan[realm] = finished end
-    return db.lastFullScan[realm]
+local function forEachButton(fn)
+    if blizzardButton then fn(blizzardButton) end
+    if auctionatorButton then fn(auctionatorButton) end
 end
 
 local function setLabel(text)
     scanLabel = text
-    if scanButton then scanButton:SetText(text or BUTTON_LABEL) end
+    forEachButton(function(button) button:SetText(text or BUTTON_LABEL) end)
 end
 
 local function cancelReset()
@@ -63,46 +57,25 @@ local function showResult(percent, color)
     end)
 end
 
--- Both scan modes report the same steps under their own event names, with progress as a fraction
-local SCAN_STEPS = { "ScanStart", "ScanProgress", "ScanComplete", "ScanFailed" }
-local stepOf, scanEvents = {}, {}
-for _, events in ipairs({ Auctionator.FullScan.Events, Auctionator.IncrementalScan.Events }) do
-    for _, step in ipairs(SCAN_STEPS) do
-        local eventName = events[step]
-        if eventName then
-            stepOf[eventName] = step
-            scanEvents[#scanEvents + 1] = eventName
-        end
-    end
-end
-
-AP.Bridge.Listen(scanEvents, function(_, eventName, progress)
-    local step = stepOf[eventName]
-    if step == "ScanStart" then
+AP.Scan.OnEvent(function(step, progress)
+    if step == "start" then
         showProgress(0)
-    elseif step == "ScanProgress" then
+    elseif step == "progress" then
         showProgress(math.min(99, math.floor((progress or 0) * 100)))
-        return
-    elseif step == "ScanComplete" then
-        lastScan(time())
+    elseif step == "complete" then
         showResult(100, GREEN_FONT_COLOR)
-    else
+    elseif step == "failed" then
         showResult(lastPercent, RED_FONT_COLOR)
     end
 end)
 
--- Full Scan Button decides whether it shows
+-- Full Scan Button decides whether both buttons show
 AP.OnSettingsChanged(function()
-    if scanButton then scanButton:SetShown(AP.DB().fullScanButton) end
+    local shown = AP.DB().fullScanButton
+    forEachButton(function(button) button:SetShown(shown) end)
 end)
 
--- Blizzard's yellow glowing callout, the one the Auction House uses for its undercut tip
--- (Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseSellFrame.lua:507), as an own HelpTipTemplate frame on the
--- target. HelpTip:Show would take a frame from Blizzard's shared pool, and writing to that pool from addon code would
--- taint the help tips Blizzard shows later. It shows each time the target shows until the player closes it or uses
--- the feature, then never again on the account; it hides with the target without being marked. Reset runs before
--- every Init: only Blizzard's pool resets a tip, and Init leaves `acknowledged` set (HelpTip.lua:419-431, 495, 687),
--- so a tip closed once and brought back by /sav intro would count as seen when it merely hides with its target.
+-- Blizzard's yellow glowing callout as an own HelpTipTemplate frame, never HelpTip:Show's shared pool
 local function AttachTip(target, text, targetPoint, relativeRegion)
     local tip
     local info = {
@@ -123,56 +96,91 @@ local function AttachTip(target, text, targetPoint, relativeRegion)
         tip:Show()
     end
     target:HookScript("OnShow", ShowTip)
-    -- Auctionator's button can be made while its tab already shows, so it gets no OnShow of its own
     if target:IsVisible() then ShowTip() end
 
-    -- The player used the feature: the tip goes for good, shown or not.
     local function Retire()
         if tip and tip.info then tip:Acknowledge() else AP.DB().tipSeen = true end
     end
-    return ShowTip, Retire
+    tips[#tips + 1] = { target = target, show = ShowTip, retire = Retire }
 end
 
--- The button once placed, for the Highlight Deals checkbox after it; nil before
-function AP.FullScanButton.Button()
-    return scanButton
+local function retireAllTips()
+    for _, entry in ipairs(tips) do entry.retire() end
 end
 
--- /sav intro brings the tip back now while Full Scan shows, otherwise at its next show
-function AP.FullScanButton.ShowTip()
-    if showTip and scanButton:IsVisible() then showTip() end
-end
-
--- Bottom-left of the results inset, on the Export Results row. Parented to that button so it hides with it whenever a
--- buy screen covers the results
-function AP.FullScanButton.Ensure()
-    if scanButton then return true end
-    local shoppingFrame = AuctionatorShoppingFrame
-    local inset = shoppingFrame and shoppingFrame.ShoppingResultsInset
-    local exportButton = shoppingFrame and shoppingFrame.ExportCSV
-    if not inset or not exportButton then return false end
-
-    local button = AP.CreateButton(exportButton, scanLabel or BUTTON_LABEL, BUTTON_WIDTH)
-    AP.AttachTooltip(button, function(tooltip)
-        GameTooltip_SetTitle(tooltip, BUTTON_LABEL)
-        GameTooltip_AddNormalLine(tooltip, "Reads the lowest price of every item on the Auction House through Auctionator's full scan, so every price and average is current.")
-        local last = lastScan()
+local function fillTooltip(tooltip)
+    GameTooltip_SetTitle(tooltip, BUTTON_LABEL)
+    GameTooltip_AddNormalLine(tooltip, "Reads the lowest price of every item on the Auction House so tooltips and bag glows use live spot prices.")
+    if AP.Scan.IsRunning() then
+        GameTooltip_AddNormalLine(tooltip, "Click again to cancel.")
+    else
+        local last = AP.Scan.LastFullScan()
         GameTooltip_AddNormalLine(tooltip, last and ("Last full scan: %s ago."):format(AP.Age(last))
-            or "No full scan on this realm yet.")
-        if AP.Bridge.BlockedBySearch() then
-            GameTooltip_AddErrorLine(tooltip, "Wait for the shopping search to finish first.")
-        end
-    end)
-    button:SetPoint("LEFT", inset, "LEFT", 0, 0)
-    button:SetPoint("BOTTOM", exportButton, "BOTTOM", 0, 0)
-    -- Above the button, where the results list leaves room
-    local retireTip
-    showTip, retireTip = AttachTip(button, TIP_TEXT, HelpTip.Point.TopEdgeCenter)
-    button:SetScript("OnClick", function()
-        retireTip()
-        if not AP.Bridge.BlockedBySearch() then AP.Bridge.StartFullScan() end
-    end)
-    scanButton = button
+            or "No full scan on this Auction House yet.")
+    end
+    if AP.Bridge.BlockedBySearch() then
+        GameTooltip_AddErrorLine(tooltip, "Wait for the shopping search to finish first.")
+    end
+end
+
+local function onClick()
+    retireAllTips()
+    if AP.Scan.IsRunning() then
+        AP.Scan.StopFullScan()
+    elseif not AP.Bridge.BlockedBySearch() then
+        AP.Scan.StartFullScan()
+    end
+end
+
+local function makeButton(parent)
+    local button = AP.CreateButton(parent, scanLabel or BUTTON_LABEL, BUTTON_WIDTH)
+    AP.AttachTooltip(button, fillTooltip)
+    button:SetScript("OnClick", onClick)
     button:SetShown(AP.DB().fullScanButton)
-    return true
+    return button
+end
+
+function AP.FullScanButton.Button()
+    return auctionatorButton
+end
+
+function AP.FullScanButton.BlizzardButton()
+    return blizzardButton
+end
+
+-- /sav intro brings the tip back now while a Full Scan button shows, otherwise at its next show
+function AP.FullScanButton.ShowTip()
+    for _, entry in ipairs(tips) do
+        if entry.target:IsVisible() then entry.show() end
+    end
+end
+
+-- Places Full Scan on Blizzard's Buy tab (bottom strip right of MoneyFrameInset) and on Auctionator's Shopping tab
+function AP.FullScanButton.Ensure()
+    if not blizzardButton then
+        local browse = AuctionHouseFrame and AuctionHouseFrame.BrowseResultsFrame
+        if browse then
+            local button = makeButton(browse)
+            -- Flush with BrowseResultsFrame's bottom-left, filling the 24 px bottom strip beside MoneyFrameInset
+            button:SetPoint("TOPLEFT", browse, "BOTTOMLEFT", 0, 0)
+            AttachTip(button, TIP_TEXT, HelpTip.Point.TopEdgeCenter)
+            blizzardButton = button
+        end
+    end
+
+    if not AP.Bridge.Available() then return blizzardButton ~= nil end
+
+    if not auctionatorButton then
+        local shoppingFrame = AuctionatorShoppingFrame
+        local inset = shoppingFrame and shoppingFrame.ShoppingResultsInset
+        local exportButton = shoppingFrame and shoppingFrame.ExportCSV
+        if inset and exportButton then
+            local button = makeButton(exportButton)
+            button:SetPoint("LEFT", inset, "LEFT", 0, 0)
+            button:SetPoint("BOTTOM", exportButton, "BOTTOM", 0, 0)
+            AttachTip(button, TIP_TEXT, HelpTip.Point.TopEdgeCenter)
+            auctionatorButton = button
+        end
+    end
+    return blizzardButton ~= nil and auctionatorButton ~= nil
 end

@@ -4,16 +4,24 @@ local _, AP = ...
 -- Auction House and Tooltip
 
 local function plusPercent(value) return ("+%d%%"):format(value) end
+local function minusPercent(value) return ("-%d%%"):format(value) end
 
 -- The red line under a row or option that needs TSM's data for the player's own Auction House. The TSM app downloads
 -- realm data only for the realms on the player's TSM account, which its Add Realm button extends
 local TSM_REALM_MISSING = "Needs the TSM desktop app's data for your ruleset and faction. Add it with Add Realm in the TSM app."
+local AUCTIONATOR_MISSING = "Needs the Auctionator addon."
+local DB_MISSING = "Needs the Simple Auction DB addon."
 
 -- The worked examples under the sliders' help, on an item with a market value of 10 gold, at the slider's current value
 local EXAMPLE_VALUE = 100000
 
 local function money(copper)
     return GetMoneyString(math.floor(copper + 0.5), true)
+end
+
+local function dealExample(value)
+    return ("At -%d%%, an item with a market value of %s counts as a deal up to %s."):format(value,
+        money(EXAMPLE_VALUE), money(EXAMPLE_VALUE * (100 - value) / 100))
 end
 
 local function sellExample(value)
@@ -30,10 +38,24 @@ end
 -- The Auction House page: what the lists' percentages measure against, how far from it a price counts as good, and
 -- each feature the addon adds there. Each option of the dropdown is a value, its label, its help, a hint on when it
 -- suits and, for a TSM figure, whether its data is loaded and what a missing one means
-local TSM_MISSING = TSM_REALM_MISSING .. " The Avg Min Buyout stands in."
+local function hasAverageSource()
+    return AP.Prices.HasData() or AP.Bridge.Available()
+end
+
+local function hasAnyMarketSource()
+    return AP.Prices.HasData() or AP.Bridge.Available() or AP.TSM.HasMarketValues() or AP.TSM.HasSaleAverage()
+end
+
+local function hasMultipleTooltipSources()
+    return AP.Bridge.Available() or AP.TSM.HasAny()
+end
+
+local TSM_MISSING = TSM_REALM_MISSING .. " The List Average stands in."
+local AUCTIONATOR_LIST_MISSING = AUCTIONATOR_MISSING .. " The List Average stands in."
 local AUCTION_SECTIONS = {
     { "Relative Column", {
-        { "averageDays", "Average Over", "How many days of lowest prices the Avg Min Buyout averages, in item tooltips and the auction lists, for the hourly prices and your Auctionator scans alike.",
+        { "averageDays", "Average Over", "How many days of lowest prices the List Average and Auctionator List Average average, in item tooltips and the auction lists.",
+            available = hasAverageSource, missing = "Needs Simple Auction DB or Auctionator.",
             hint = "Hover each option to compare them.",
             dropdown = {
                 { 7, "7 Days", "The last 7 days of lowest prices.",
@@ -41,45 +63,51 @@ local AUCTION_SECTIONS = {
                 { 14, "14 Days", "The last 14 days of lowest prices, the span of TSM's Market Value.",
                     hint = "Steadier: a few odd days move it less." },
             } },
-        { "measureAgainst", "Measure Against", "The price every percentage in the auction lists measures against. Deals and items worth selling glow by the same percentage.",
-            hint = "Hover each option to compare them. Where the chosen TSM figure is missing for an item, the Avg Min Buyout stands in.",
+        { "measureAgainst", "Measure Against", "The market value every percentage in the auction lists measures against. Deals and items worth selling highlight by the same percentage.",
+            available = hasAnyMarketSource, missing = "Needs Simple Auction DB, Auctionator or TSM data.",
+            hint = "Hover each option to compare them. Where the chosen figure is missing for an item, the List Average stands in.",
             dropdown = {
-                { "average", "Avg Min Buyout", "The Avg Min Buyout of the hourly prices of your faction's Auction House, or of your Auctionator scans for an item they lack.",
-                    hint = "Works without TSM, and follows your own Auction House hour by hour." },
+                { "average", "List Average", "The trimmed average of hourly lowest prices on your faction's Auction House from Simple Auction DB, or Auctionator scans for gear variants and unlisted items.", loaded = AP.Prices.HasData, missing = DB_MISSING,
+                    hint = "Works standalone without Auctionator or TSM, and follows your own Auction House hour by hour." },
+                { "auctionator", "Auctionator List Average", "The trimmed average of daily lowest prices from your own Auctionator scans over the chosen window.", loaded = AP.Bridge.Available, missing = AUCTIONATOR_LIST_MISSING,
+                    hint = "Uses your own Auctionator scan history first, falling back to List Average where scans are missing." },
                 { "market", "TSM Market Value", "TSM's 14-day average of the cheapest listings on your faction's Auction House.", loaded = AP.TSM.HasMarketValues, missing = TSM_MISSING,
-                    hint = "Best for everyday pricing: it sits closest to Auctionator's prices and to what you list at." },
-                { "sale", "TSM Region Sale Avg", "What items actually sold for across your region, every ruleset and both factions.", loaded = AP.TSM.HasSaleRates, missing = "Needs the TSM desktop app's data. The Avg Min Buyout stands in.",
+                    hint = "Best for everyday pricing: it sits closest to what listings go up at." },
+                { "sale", "TSM Region Sale Avg", "What items actually sold for across your region, every ruleset and both factions.", loaded = AP.TSM.HasSaleAverage, missing = "Needs the TSM desktop app's data. The List Average stands in.",
                     hint = "Best for judging what buyers pay. It often sits below listing prices, so more items show as worth selling and fewer as deals." },
             }, fallback = "average" },
-        { "columnAuctionator", "Show in Auctionator", "Shows the Relative column, each listing's price against the market value, in Auctionator's Shopping and Selling tabs and its buy screens.", checkbox = true,
+        { "columnBlizzard", "Show in Blizzard AH", "Shows the Relative column in Blizzard's native Auction House lists.", checkbox = true,
+            hint = "Deals still highlight there while it is hidden." },
+        { "columnAuctionator", "Show in Auctionator", "Shows the Relative column, each listing's price against the market value, in Auctionator's Shopping and Selling tabs and its buy screens.", checkbox = true, auctionator = true,
             hint = "Auctionator's own right-click menu on the column headers can still hide it in one list." },
-        { "columnBlizzard", "Show in Blizzard's Lists", "Shows the Relative column in Blizzard's own auction lists.", checkbox = true,
-            hint = "Deals still glow there while it is hidden." },
+    } },
+    { "Buying", {
+        { "dealThresholdPct", "Good Deal Threshold", "While you buy, a price at least this far below the market value shows green and counts as a deal. As far above shows red, anything between yellow.", 5, 90, 1, minusPercent,
+            example = dealExample },
+        { "highlightDeals", "Highlight Deals", "Deals glow green in every buy list: items at least the Good Deal Threshold below the market value, and with the TSM desktop app only items that sell often in your region.", checkbox = true,
+            hint = "The Highlight Deals checkbox beside Full Scan is the same switch." },
+        { "fullScanButton", "Show Full Scan Button", "Shows Full Scan on Blizzard's Buy tab and Auctionator's Shopping tab, which reads live spot prices for every item in one go.", checkbox = true,
+            hint = "Hidden, spot prices still refresh whenever you browse or search the Auction House." },
     } },
     { "Selling", {
+        { "saleScanButton", "Show Sale Scan Button", "Shows Sale Scan on Auctionator's Selling tab, which refreshes live prices for everything in your bags.", checkbox = true, auctionator = true,
+            note = "Scans live Auction House prices for every item in your bags on Auctionator's Selling tab so tooltips and selling highlights use current prices.",
+            hint = "Click it before you sell, so the highlights go by live prices." },
+        { "bagGlow", "Highlight Items Worth Selling", "Items whose price sits at least the Good Selling Price above the market value glow green in Auctionator's Selling tab.", checkbox = true, auctionator = true,
+            hint = "Good Selling Price below sets how far above." },
         { "sellThresholdPct", "Good Selling Price", "While you sell, a price at least this far above the market value shows green, and the item glows green in Auctionator's Selling tab. As far below shows red, anything between yellow.", 5, 100, 1, plusPercent,
             example = sellExample },
     } },
-    { "Glows and Buttons", {
-        { "highlightDeals", "Highlight Deals", "Deals glow green in every buy list, Blizzard's and Auctionator's: gear at least 20% below the market value, other items too, and with the TSM desktop app only items that sell often in your region.", checkbox = true,
-            hint = "The Highlight Deals checkbox beside Full Scan on Auctionator's Shopping tab is the same switch." },
-        { "bagGlow", "Glow Items Worth Selling", "Items whose price sits at least the Good Selling Price above the market value glow green in Auctionator's Selling tab.", checkbox = true,
-            hint = "Good Selling Price under Selling sets how far above." },
-        { "fullScanButton", "Full Scan Button", "Shows Full Scan on Auctionator's Shopping tab, which reads today's prices for every item in one go.", checkbox = true,
-            hint = "Hidden, prices still come from your searches in Auctionator." },
-        { "saleScanButton", "Sale Scan Button", "Shows Sale Scan on Auctionator's Selling tab, which refreshes the prices of everything in your bags.", checkbox = true,
-            hint = "Click it before you sell, so the glows go by today's prices." },
-    } },
 }
 
-local AUCTION_INTRO = "Choose what the Relative column in Auctionator's tabs and Blizzard's auction lists measures against, "
-    .. "how far from it a price counts as good, and which of the addon's features show in the Auction House.\n\n"
-    .. "Not sure what to measure against? Avg Min Buyout follows your own Auction House and works without TSM."
+local AUCTION_INTRO = "Choose what the Relative column in Blizzard's Auction House and Auctionator measures against, "
+    .. "set your buying and selling thresholds and toggle each Auction House control.\n\n"
+    .. "Not sure what to measure against? List Average follows your own Auction House and works without Auctionator or TSM."
 
 -- The main page: what the addon does, where it works and what the colours mean, then the first steps in sections of
 -- text, for a player who has not used the addon yet. Each section is a heading and its text
 local INTRO = "Shows every auction price as a percentage above or below its market value, the Avg Min Buyout of the "
-    .. "last 7 or 14 days of your Auction House, in item tooltips, Auctionator's tabs and Blizzard's auction lists. Green marks "
+    .. "last 7 or 14 days of your Auction House, in item tooltips, Blizzard's auction lists and optionally Auctionator's tabs. Green marks "
     .. "a good price, red a poor one, yellow one in between and gray one with under 3 days of prices.\n\n"
     .. "Auction House and Tooltip, under " .. AP.title .. " in the list on the left, hold the settings. Hover any "
     .. "setting to see what it does."
@@ -87,20 +115,20 @@ local INTRO = "Shows every auction price as a percentage above or below its mark
 local HELP_SECTIONS = {
     { "Where the Prices Come From", AP.title .. " reads every item's lowest price on your faction's Auction House "
         .. "from Blizzard each hour and keeps 14 days of it. The market value is the Avg Min Buyout of the last 7 or 14 days. Simple "
-        .. "Auction DB, which the CurseForge app installs with it, brings new prices once a day. They show after your next "
-        .. "login or /reload. Full Scan on "
-        .. "Auctionator's Shopping tab adds today's prices of your own scans." },
-    { "Reading Prices", "Hover an item to see its Avg Min Buyout and how its latest price compares. In the auction "
+        .. "Auction DB, which the CurseForge app installs with it, brings fresh averages once a day after 17:00 UTC. For live spot "
+        .. "prices between updates, " .. AP.title .. " keeps its own in-game scan database, updated passively as you browse and on "
+        .. "demand with Full Scan." },
+    { "Reading Prices", "Hover an item to see its latest spot price, its Avg Min Buyout and how the two compare. In the auction "
         .. "lists, the Relative column shows each listing against the market value. Green is a good price for what you "
         .. "are doing, red a poor one and yellow one in between: cheaper is green while you buy, dearer while you sell." },
     { "Buying and Selling", "Deals glow green in the buy lists while Highlight Deals, the checkbox beside Full Scan, is "
-        .. "ticked. In Auctionator's Selling tab, items worth selling glow green; click Sale Scan there first, so they "
-        .. "go by today's prices. A deal is at least 20% below the market value. The Auction House page sets how far "
-        .. "above it a price is worth selling." },
-    { "With the TSM Desktop App", "Optional. In the TSM desktop app, add your ruleset and faction with Add Realm, "
-        .. "such as EU - PvP (A), and keep the app running. " .. AP.title .. " reads its data even with the "
-        .. "TradeSkillMaster addon disabled, from your next login or /reload, adds TSM's figures to the tooltips, and "
-        .. "the Auction House page chooses which market value the lists use." },
+        .. "ticked. Click Full Scan on Blizzard's Buy tab to refresh live spot prices for the whole Auction House. The Auction "
+        .. "House page sets your Good Deal Threshold for buying and your Good Selling Price for selling." },
+    { "Optional Auctionator and TSM", "Neither Auctionator nor TradeSkillMaster is required. With Auctionator installed, "
+        .. AP.title .. " adds an Auctionator tooltip section with its own Avg Min Buyout, uses Auctionator's variant history "
+        .. "for gear suffixes and adds the Relative column, bag glow and Sale Scan to its tabs. With the TSM desktop app, add "
+        .. "your ruleset and faction with Add Realm, such as EU - PvP (A), to add TSM figures and region sale rates even with "
+        .. "the TradeSkillMaster addon disabled." },
 }
 
 -- The Tooltip page: the order of the tooltip's sections, then a checkbox per row the addon adds to item tooltips,
@@ -118,7 +146,8 @@ end
 local TOOLTIP_SECTIONS = {
     { false, {
         { "tooltipOrder", "Section Order", "The order of the sections in item tooltips, each headed by its source.",
-            hint = "SAV is " .. AP.title .. "'s own hourly prices.",
+            available = hasMultipleTooltipSources, missing = "Needs Auctionator or the TSM desktop app's data.",
+            hint = "SAV is " .. AP.title .. "'s own prices.",
             dropdown = {
                 orderOption("sav auctionator tsm"),
                 orderOption("sav tsm auctionator"),
@@ -129,27 +158,27 @@ local TOOLTIP_SECTIONS = {
             } },
     } },
     { AP.title, {
-        { "tooltipHourlyAuction", "Auction", "The lowest price on your Auction House in Blizzard's latest hourly snapshot.", checkbox = true,
-            hint = "Needs Simple Auction DB. The heading shows how old the snapshot is." },
-        { "tooltipHourlyAverage", "Avg Min Buyout", "The average of each hour's lowest price on your Auction House over the last 7 or 14 days, without the cheapest and dearest fifth of the hours.", checkbox = true,
-            hint = "It knows every item listed in those days, scanned or not." },
-        { "tooltipHourlyTrend", "Now vs Avg Min Buyout", "How far the latest hourly price sits above or below its Avg Min Buyout.", checkbox = true,
+        { "tooltipHourlyAuction", "Auction", "The lowest price from your latest in-game scan or Blizzard's latest hourly snapshot, whichever is newer.", checkbox = true,
+            hint = "Updates passively as you browse, on Full Scan and daily through Simple Auction DB." },
+        { "tooltipHourlyAverage", "Avg Min Buyout", "The average of each hour's lowest price on your Auction House over the last 7 or 14 days, without the cheapest and dearest fifth of the hours.", checkbox = true, db = true,
+            hint = "Comes from Simple Auction DB and knows every item listed in those days, scanned or not." },
+        { "tooltipHourlyTrend", "Now vs Avg Min Buyout", "How far the latest spot price sits above or below its Avg Min Buyout.", checkbox = true, db = true,
             hint = "+20% means 20% above it: a good time to sell, a poor one to buy. Gray means under 3 days of listings." },
     } },
     { "Auctionator", {
-        { "tooltipAuctionatorAuction", "Auction", "The lowest price Auctionator last saw for the item in your scans, moved here from Auctionator's own line.", checkbox = true,
+        { "tooltipAuctionatorAuction", "Auction", "The lowest price Auctionator last saw for the item in your scans, moved here from Auctionator's own line.", checkbox = true, auctionator = true,
             hint = "Hold Shift for the price of the whole stack, as Auctionator sets it." },
-        { "tooltipAverage", "Avg Min Buyout", "The average of each day's lowest price in your Auctionator scans over the last 7 or 14 days, without the cheapest and dearest fifth of the days.", checkbox = true,
+        { "tooltipAverage", "Avg Min Buyout", "The average of each day's lowest price in your Auctionator scans over the last 7 or 14 days, without the cheapest and dearest fifth of the days.", checkbox = true, auctionator = true,
             hint = "Scan each day you play to keep it current. The heading shows how old the latest price is." },
-        { "tooltipAverageTrend", "Now vs Avg Min Buyout", "How far Auctionator's latest price sits above or below its Avg Min Buyout.", checkbox = true,
+        { "tooltipAverageTrend", "Now vs Avg Min Buyout", "How far Auctionator's latest price sits above or below its Avg Min Buyout.", checkbox = true, auctionator = true,
             hint = "+20% means 20% above it: a good time to sell, a poor one to buy. Gray means under 3 days of scans." },
     } },
     { "TSM", {
         { "tooltipMinBuyout", "Min Buyout", "The lowest buyout in TSM's latest scan of your faction's Auction House.", checkbox = true, tsm = "minBuyout",
-            hint = "It is as old as TSM's scan, so Auctionator's Auction line is often newer." },
+            hint = "It is as old as TSM's scan, so an in-game scan is often newer." },
         { "tooltipMarketValue", "Market Value", "TSM's market value for your faction's Auction House: a weighted 14-day average of its cheapest listings, from the TSM desktop app.", checkbox = true, tsm = "marketValue",
-            hint = "It sits closest to Auctionator's own prices. TradeSkillMaster's own tooltip can show the same figure." },
-        { "tooltipMarketTrend", "Now vs Market Value", "How far Auctionator's latest price sits above or below TSM's market value.", checkbox = true, tsm = "marketValue",
+            hint = "It sits closest to what listings go up at. TradeSkillMaster's own tooltip can show the same figure." },
+        { "tooltipMarketTrend", "Now vs Market Value", "How far the latest spot price sits above or below TSM's market value.", checkbox = true, tsm = "marketValue",
             hint = "Above means the item lists high right now, below that it lists cheap." },
         { "tooltipRecent", "Recent Value", "TSM's market value from its latest scan of your faction's Auction House alone, rather than 14 days.", checkbox = true, tsm = "marketValueRecent",
             hint = "Well above the Market Value means prices rose lately, well below that they fell." },
@@ -163,7 +192,7 @@ local TOOLTIP_SECTIONS = {
             hint = "A long-term reference that a single quiet Auction House barely moves." },
         { "tooltipRegionSale", "Region Sale Avg", "What the item actually sold for across your region, every ruleset and both factions, from the sales TSM users record.", checkbox = true, tsm = "regionSale",
             hint = "TSM publishes sales per region only, so this is not your faction alone. It often sits below listing prices." },
-        { "tooltipRegionSaleTrend", "Now vs Region Sale Avg", "How far Auctionator's latest price sits above or below TSM's region sale average.", checkbox = true, tsm = "regionSale",
+        { "tooltipRegionSaleTrend", "Now vs Region Sale Avg", "How far the latest spot price sits above or below TSM's region sale average.", checkbox = true, tsm = "regionSale",
             hint = "Above it, you ask more than buyers usually paid in your region." },
         { "tooltipSaleRate", "Region Sale Rate", "How often the item's auctions sell across your region, every ruleset and both factions.", checkbox = true, tsm = "regionSalePercent",
             hint = "94% means 94 of every 100 auctions sell. Green from 80%, yellow from 60%, orange from 40%, red below." },
@@ -334,9 +363,22 @@ local function setValue(key, value)
     end
 end
 
--- Whether the TSM field a row marked tsm shows is loaded
-local function hasTSMData(def)
-    return AP.TSM.Has(def.tsm)
+-- Whether a row's underlying addon or data source is currently available, plus the red tooltip reason when not
+local function rowAvailability(def)
+    if def.tsm then
+        if AP.TSM.Has(def.tsm) then return true end
+        return false, def.tsm:find("^region") and "Needs the TSM desktop app's data." or TSM_REALM_MISSING
+    elseif def.auctionator then
+        if AP.Bridge.Available() then return true end
+        return false, AUCTIONATOR_MISSING
+    elseif def.db then
+        if AP.Prices.HasData() then return true end
+        return false, DB_MISSING
+    elseif def.available then
+        if def.available() then return true end
+        return false, def.missing
+    end
+    return true
 end
 
 -- A greyed row says why it is off in a red line, as Blizzard's dungeon finder does
@@ -349,9 +391,9 @@ local function fillFor(def)
         elseif def.hint then
             GameTooltip_AddNormalLine(tooltip, def.hint)
         end
-        -- TSM names the region's fields region..., and the app downloads its own Auction House only on request
-        if def.tsm and not hasTSMData(def) then
-            GameTooltip_AddErrorLine(tooltip, def.tsm:find("^region") and "Needs the TSM desktop app's data." or TSM_REALM_MISSING)
+        local available, reason = rowAvailability(def)
+        if not available and reason then
+            GameTooltip_AddErrorLine(tooltip, reason)
         end
     end
 end
@@ -359,6 +401,7 @@ end
 -- A row that does not apply greys out, as Blizzard's settings list does: label in GRAY_FONT_COLOR, control disabled
 local function SetRowEnabled(row, control, enabled)
     row.label:SetTextColor((enabled and NORMAL_FONT_COLOR or GRAY_FONT_COLOR):GetRGB())
+    if row.note then row.note:SetTextColor((enabled and HIGHLIGHT_FONT_COLOR or GRAY_FONT_COLOR):GetRGB()) end
     control:SetEnabled(enabled)
 end
 
@@ -403,9 +446,32 @@ local function addCheckbox(panel, above, def)
     row:SetScript("OnMouseUp", function()
         if checkbox:IsEnabled() then checkbox:Click() end
     end)
-    if def.tsm then SetRowEnabled(row, checkbox, hasTSMData(def)) end
+    if def.note then
+        local note = AP.CreateText(row, GameFontHighlight)
+        note:SetPoint("TOPLEFT", checkbox, "BOTTOMLEFT", 0, -4)
+        note:SetPoint("RIGHT", row, "RIGHT", -LABEL_X, 0)
+        note:SetSpacing(4)
+        note:SetText(def.note)
+        row.note = note
+        -- Keep the label and checkbox centred on the top 26 px band while the row grows under the helper line
+        row.label:ClearAllPoints()
+        row.label:SetPoint("LEFT", row, "TOPLEFT", LABEL_X, -ROW_HEIGHT / 2)
+        row.label:SetPoint("RIGHT", row, "TOP", -85, -ROW_HEIGHT / 2)
+        checkbox:ClearAllPoints()
+        checkbox:SetPoint("LEFT", row, "TOP", CONTROL_X, -ROW_HEIGHT / 2)
+        local function fitNote()
+            local height = math.ceil(note:GetStringHeight() / 4) * 4
+            if height > 0 then row:SetHeight(ROW_HEIGHT + 4 + height) end
+        end
+        row:SetScript("OnSizeChanged", fitNote)
+        fitNote()
+    end
+    local function refresh()
+        SetRowEnabled(row, checkbox, rowAvailability(def))
+    end
+    refresh()
     controls[key] = checkbox
-    return row, checkbox
+    return row, checkbox, refresh
 end
 
 -- Blizzard's settings dropdown, WowStyle1DropdownTemplate 220 wide (Blizzard_SettingControls.lua:839), its frame at the
@@ -420,12 +486,19 @@ local function addDropdown(panel, above, def)
     local dropdown = CreateFrame("DropdownButton", nil, row, "WowStyle1DropdownTemplate")
     dropdown:SetWidth(DROPDOWN_WIDTH)
     dropdown:SetPoint("LEFT", row, "CENTER", CONTROL_X, 0)
-    -- A TSM choice whose data is missing shows the figure that stands in for it, as the lists use it, while the
-    -- choice itself stays saved for when the data comes
+    -- A choice whose data is missing falls back to def.fallback if loaded, else the first loaded option, while keeping
+    -- the saved choice intact for when its data returns
     local function isSelected(value)
         local chosen = AP.DB()[key]
+        local chosenLoaded, fallbackLoaded, firstLoaded = false, false, nil
         for _, option in ipairs(def.dropdown) do
-            if option[1] == chosen and option.loaded and not option.loaded() then chosen = def.fallback end
+            local loaded = not option.loaded or option.loaded()
+            if loaded and firstLoaded == nil then firstLoaded = option[1] end
+            if option[1] == chosen and loaded then chosenLoaded = true end
+            if option[1] == def.fallback and loaded then fallbackLoaded = true end
+        end
+        if not chosenLoaded then
+            chosen = fallbackLoaded and def.fallback or firstLoaded or def.fallback
         end
         return chosen == value
     end
@@ -451,9 +524,14 @@ local function addDropdown(panel, above, def)
         GameTooltip:Show()
     end)
     dropdown:HookScript("OnLeave", GameTooltip_Hide)
+    local function refresh()
+        SetRowEnabled(row, dropdown, rowAvailability(def))
+        dropdown:GenerateMenu()
+    end
+    refresh()
     -- Defaults sets the value itself; the dropdown only reads it again
     controls[key] = { SetValue = function() dropdown:GenerateMenu() end }
-    return row, dropdown
+    return row, dropdown, refresh
 end
 
 -- A page's Defaults button restores the settings on that page only
@@ -472,7 +550,7 @@ end
 EventUtil.ContinueOnPlayerLogin(function()
     local category
     for _, page in ipairs(PAGES) do
-        local keys, switches = {}, {}
+        local keys, switches, refreshers = {}, {}, {}
         local panel, content = BuildPanel(page.name or AP.title, page.intro, page.sections and function() restoreDefaults(keys) end)
         local above = content.intro
         for _, section in ipairs(page.help or {}) do
@@ -483,18 +561,19 @@ EventUtil.ContinueOnPlayerLogin(function()
             if title then above = AddSectionHeader(content, above, title) end
             for _, def in ipairs(rows) do
                 local add = def.dropdown and addDropdown or def.checkbox and addCheckbox or addSlider
-                above = add(content, above, def)
+                local row, _, refresh = add(content, above, def)
+                above = row
                 keys[#keys + 1] = def[1]
                 if def.checkbox or def.dropdown then switches[#switches + 1] = def[1] end
+                if refresh then refreshers[#refreshers + 1] = refresh end
             end
         end
         content.last = above
-        -- Highlight Deals also changes from its checkbox on Auctionator's Shopping tab, so the page reads its checkboxes
-        -- and dropdowns again each time the Settings window shows it (Blizzard_SettingsPanel.lua:7-11). Their SetValue
-        -- only sets the control, so no change fires; sliders change only here and stay as they are
+        -- Re-read switches and dynamic addon/data availability each time the Settings window opens this page
         panel.OnRefresh = function()
             for _, key in ipairs(switches) do controls[key]:SetValue(AP.DB()[key]) end
-            end
+            for _, refresh in ipairs(refreshers) do refresh() end
+        end
         if category then
             Settings.RegisterCanvasLayoutSubcategory(category, panel, page.name)
         else

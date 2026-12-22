@@ -30,14 +30,15 @@ end
 -- The house with its items parsed, at the first lookup, so login pays only for keeping the text
 local function parsed()
     if house and house.body then
-        local latest, windows = {}, { [7] = { average = {}, hours = {} }, [14] = { average = {}, hours = {} } }
+        local latest, windows, count = {}, { [7] = { average = {}, hours = {} }, [14] = { average = {}, hours = {} } }, 0
         for id, now, mean7, listed7, mean14, listed14 in house.body:gmatch("(%d+):(%d*):(%d*):(%d+):(%d*):(%d+)") do
             local itemID = tonumber(id)
             latest[itemID] = tonumber(now)
             windows[7].average[itemID], windows[7].hours[itemID] = tonumber(mean7), tonumber(listed7)
             windows[14].average[itemID], windows[14].hours[itemID] = tonumber(mean14), tonumber(listed14)
+            count = count + 1
         end
-        house.latest, house.windows, house.body = latest, windows, nil
+        house.latest, house.windows, house.count, house.body = latest, windows, count, nil
     end
     return house
 end
@@ -61,6 +62,17 @@ end
 -- When Blizzard took the latest snapshot, as time(); nil without SimpleAuctionDB's data
 function AP.Prices.Time()
     return house and house.time
+end
+
+-- Whether SimpleAuctionDB loaded data for the player's own Auction House
+function AP.Prices.HasData()
+    return house ~= nil
+end
+
+-- How many items the loaded snapshot knows, for estimating full scan progress
+function AP.Prices.Count()
+    local data = parsed()
+    return data and data.count or 0
 end
 
 -- SimpleAuctionDB loads on demand, so its prices cost nothing while this addon is off. Loaded at login, once the

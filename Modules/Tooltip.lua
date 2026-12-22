@@ -1,20 +1,11 @@
 local _, AP = ...
 
--- Rows right under Auctionator's own Vendor line on item tooltips, which stays as Auctionator writes it. A section per
--- source that has figures, its name followed by the age of its data:
--- Simple Auction Value, from the hourly prices of the player's own Auction House: the lowest price of the latest
--- snapshot, the Avg Min Buyout of the hourly lowest prices, and that lowest price against it.
--- Auctionator: its Auction line, moved in from above with its stack count, the Avg Min Buyout of its daily lowest
--- prices, and Auctionator's last minimum buyout against it.
--- TSM, from the TSM desktop app: TSM's Market Value of the player's own Auction House and the same minimum buyout
--- against it; the region sale average, what items actually sell for, and the minimum buyout against that; the region
--- sale rate; on request every other figure TSM has, of the player's own Auction House and of the region. The sections
--- follow the order picked on the Tooltip settings page. The region rows say so in their
--- labels, since they mix every ruleset and both factions. Every percentage, Now vs ..., starts from its section's own
--- latest price, Auctionator's being the price its Auction line shows, and each label names the figure it measures
--- against. Each
--- row shows only with its figure and while its box on the Tooltip settings page is ticked, and a heading only over a
--- row that shows. Prices are for one item
+-- Item tooltip sections for each enabled source with data, headed by its name and data age:
+-- Simple Auction Value: hybrid latest price (newer of our in-game scan and SimpleAuctionDB), the API Avg Min Buyout
+-- over 7 or 14 days, and Now vs Avg Min Buyout.
+-- Auctionator (optional): Auctionator's Auction line, Avg Min Buyout of Auctionator's daily lowest prices, and Now vs Avg Min Buyout.
+-- TSM (optional): TSM desktop app's figures, with Now vs lines comparing Simple Auction Value's latest price.
+-- Works standalone via TooltipDataProcessor.AddTooltipPostCall, and right after Auctionator's price lines when loaded.
 
 -- Only the two player-facing tooltips get the block
 local PLAYER_TOOLTIPS = { [GameTooltip] = true, [ItemRefTooltip] = true }
@@ -28,8 +19,7 @@ local function count(amount)
     return amount and BreakUpLargeNumbers(amount)
 end
 
--- Units sold per day: whole units with thousands separators from 10, one decimal from 1, three below, as finely as TSM
--- records it
+-- Units sold per day: whole units with thousands separators from 10, one decimal from 1, three below
 local function units(amount)
     if not amount then return nil end
     if amount >= 10 then return BreakUpLargeNumbers(math.floor(amount + 0.5)) end
@@ -57,8 +47,7 @@ local function share(rate)
     return color:WrapTextInColorCode(("%d%%"):format(pct))
 end
 
--- When Auctionator last got a price for the key: to the minute once the addon saw it, otherwise in Auctionator's
--- whole scan days, "<1d" for a price from today
+-- When Auctionator last got a price for the key: to the minute once seen, otherwise whole scan days
 local function auctionatorAge(dbKey)
     if dbKey == nil then return nil end
     local seen = AP.Bridge.SeenTime(dbKey)
@@ -69,7 +58,7 @@ local function auctionatorAge(dbKey)
 end
 
 -- A source's sub-heading in gold, the colour of Auctionator's Vendor and Auction labels above it, the age of its data
--- after it in grey brackets: "Auctionator (13m)"
+-- after it in grey brackets: "Simple Auction Value (13m)"
 local function addHeading(tooltip, title, dataAge)
     if dataAge then title = title .. " " .. GRAY_FONT_COLOR:WrapTextInColorCode("(" .. dataAge .. ")") end
     GameTooltip_AddNormalLine(tooltip, title)
@@ -93,40 +82,49 @@ local function addSection(tooltip, title, dataAge, rows)
     return true
 end
 
--- Whether a tooltip gets the block: a player tooltip that shows one item. Auctionator also prices every item of a mail
--- with several, on a tooltip that is no item tooltip
+-- Whether a tooltip gets the block: a player tooltip that shows one item
 local function takes(tooltip)
     return PLAYER_TOOLTIPS[tooltip] and tooltip:IsTooltipType(Enum.TooltipDataType.Item)
 end
 
--- Auctionator's Auction line of the tooltip being built, { price, countString }, until the block takes it
+-- Auctionator's native Auction line intercepted while building a tooltip, until addBlock consumes it
 local auctionLines = {}
+-- Tracks the primary tooltip data table already populated so async Auctionator callbacks and the standalone post-call never double-add
+local renderedData = setmetatable({}, { __mode = "k" })
 
 AP.Bridge.TakeAuctionLine(takes, function(tooltip, price, countString)
     auctionLines[tooltip] = { price, countString }
 end)
 
-local function addBlock(tooltip, itemLink)
-    local auctionLine = auctionLines[tooltip] or {}
+local function addBlock(tooltip, itemRef, fromAuctionator)
+    local auctionLine = auctionLines[tooltip]
     auctionLines[tooltip] = nil
-    local hourlyPrice, hourlyAverage, hourlyDays = AP.Prices.Latest(itemLink), AP.Trend.HourlyAverage(itemLink)
-    local lastPrice, priceKey = AP.Bridge.AuctionPrice(itemLink)
-    local average, days, averageKey = AP.Trend.AverageFor(itemLink)
+
+    local latestPrice, latestTime = AP.Trend.LatestPrice(itemRef)
+    local hourlyAverage, hourlyDays = AP.Trend.HourlyAverage(itemRef)
+    local savTime = latestTime or AP.Prices.Time()
+
     local tsm = AP.TSM.Value
-    local marketValue, saleAverage = tsm("marketValue", itemLink), tsm("regionSale", itemLink)
+    local marketValue, saleAverage = tsm("marketValue", itemRef), tsm("regionSale", itemRef)
     local mode = AP.Trend.Mode()
 
     local sections = {
         sav = function()
-            return hourlyAverage and addSection(tooltip, AP.title, AP.Age(AP.Prices.Time()), {
-                { "Auction", "tooltipHourlyAuction", money(hourlyPrice) },
+            return (latestPrice or hourlyAverage) and addSection(tooltip, AP.title, savTime and AP.Age(savTime), {
+                { "Auction", "tooltipHourlyAuction", money(latestPrice) },
                 { "Avg Min Buyout", "tooltipHourlyAverage", money(hourlyAverage) },
-                { "Now vs Avg Min Buyout", "tooltipHourlyTrend", AP.Trend.Colorize(AP.Trend.Percent(hourlyPrice, hourlyAverage), mode, hourlyDays) },
+                { "Now vs Avg Min Buyout", "tooltipHourlyTrend", AP.Trend.Colorize(AP.Trend.Percent(latestPrice, hourlyAverage), mode, hourlyDays) },
             })
         end,
         auctionator = function()
-            return (auctionLine[1] or average) and addSection(tooltip, "Auctionator", auctionatorAge(priceKey or averageKey), {
-                { "Auction" .. (auctionLine[2] or ""), "tooltipAuctionatorAuction", money(auctionLine[1]) },
+            if not AP.Bridge.Available() then return false end
+            local lastPrice, priceKey = AP.Bridge.AuctionPrice(itemRef)
+            local average, days, averageKey = AP.Trend.AverageFor(itemRef)
+            local shownPrice = auctionLine and auctionLine[1]
+            if not fromAuctionator and not shownPrice then shownPrice = lastPrice end
+            local priceCount = auctionLine and auctionLine[2] or ""
+            return (shownPrice or average) and addSection(tooltip, "Auctionator", auctionatorAge(priceKey or averageKey), {
+                { "Auction" .. priceCount, "tooltipAuctionatorAuction", money(shownPrice) },
                 { "Avg Min Buyout", "tooltipAverage", money(average) },
                 { "Now vs Avg Min Buyout", "tooltipAverageTrend", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, average), mode, days) },
             })
@@ -135,18 +133,18 @@ local function addBlock(tooltip, itemLink)
         tsm = function()
             local built = AP.TSM.BuiltTime()
             return addSection(tooltip, "TSM", built and AP.Age(built), {
-                { "Min Buyout", "tooltipMinBuyout", money(tsm("minBuyout", itemLink)) },
+                { "Min Buyout", "tooltipMinBuyout", money(tsm("minBuyout", itemRef)) },
                 { "Market Value", "tooltipMarketValue", money(marketValue) },
-                { "Now vs Market Value", "tooltipMarketTrend", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, marketValue), mode) },
-                { "Recent Value", "tooltipRecent", money(tsm("marketValueRecent", itemLink)) },
-                { "60-Day Historical", "tooltipHistorical", money(tsm("historical", itemLink)) },
-                { "Auctions", "tooltipNumAuctions", count(tsm("numAuctions", itemLink)) },
-                { "Region Market Avg", "tooltipRegionMarket", money(tsm("regionMarketValue", itemLink)) },
-                { "Region Historical", "tooltipRegionHistorical", money(tsm("regionHistorical", itemLink)) },
+                { "Now vs Market Value", "tooltipMarketTrend", AP.Trend.Colorize(AP.Trend.Percent(latestPrice, marketValue), mode) },
+                { "Recent Value", "tooltipRecent", money(tsm("marketValueRecent", itemRef)) },
+                { "60-Day Historical", "tooltipHistorical", money(tsm("historical", itemRef)) },
+                { "Auctions", "tooltipNumAuctions", count(tsm("numAuctions", itemRef)) },
+                { "Region Market Avg", "tooltipRegionMarket", money(tsm("regionMarketValue", itemRef)) },
+                { "Region Historical", "tooltipRegionHistorical", money(tsm("regionHistorical", itemRef)) },
                 { "Region Sale Avg", "tooltipRegionSale", money(saleAverage) },
-                { "Now vs Region Sale Avg", "tooltipRegionSaleTrend", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, saleAverage), mode) },
-                { "Region Sale Rate", "tooltipSaleRate", share(AP.TSM.SaleRate(itemLink)) },
-                { "Region Sold per Day", "tooltipSoldPerDay", units(AP.TSM.SoldPerDay(itemLink)) },
+                { "Now vs Region Sale Avg", "tooltipRegionSaleTrend", AP.Trend.Colorize(AP.Trend.Percent(latestPrice, saleAverage), mode) },
+                { "Region Sale Rate", "tooltipSaleRate", share(AP.TSM.SaleRate(itemRef)) },
+                { "Region Sold per Day", "tooltipSoldPerDay", units(AP.TSM.SoldPerDay(itemRef)) },
             })
         end,
     }
@@ -159,11 +157,28 @@ local function addBlock(tooltip, itemLink)
     if added then tooltip:Show() end
 end
 
--- Right after Auctionator's own price lines, in the same call that adds them, so other addons' tooltip lines, such as
--- Questie's or RestedXP's, never come between; also when Auctionator adds its lines later, once an item's data has
--- loaded
+-- When Auctionator is loaded, run right after Auctionator's price lines so no other addon's lines sit between
 AP.Bridge.AfterPriceLines(function(tooltip, itemLink)
-    if takes(tooltip) then
-        pcall(addBlock, tooltip, itemLink)
-    end
+    if not takes(tooltip) then return end
+    local data = tooltip.GetPrimaryTooltipData and tooltip:GetPrimaryTooltipData()
+    if data and renderedData[tooltip] == data then return end
+    if data then renderedData[tooltip] = data end
+    pcall(addBlock, tooltip, itemLink, true)
 end)
+
+-- Standalone path (and fallback for items Auctionator's tooltip handlers skip)
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+        if not takes(tooltip) then return end
+        if data and renderedData[tooltip] == data then return end
+        if data then renderedData[tooltip] = data end
+        local _, itemLink = TooltipUtil and TooltipUtil.GetDisplayedItem(tooltip)
+        local itemID = data and data.id
+        local itemRef = itemLink
+        -- Recipes on SetItemKey can carry the crafted item's hyperlink while data.id is the recipe's item ID
+        if itemID and (not itemRef or AP.ItemID(itemRef) ~= itemID) then
+            itemRef = select(2, C_Item.GetItemInfo(itemID)) or ("i:" .. itemID)
+        end
+        if itemRef then pcall(addBlock, tooltip, itemRef, false) end
+    end)
+end

@@ -5,16 +5,16 @@ AP.title = C_AddOns.GetAddOnMetadata(addonName, "Title")
 
 -- Setting defaults; the settings panel uses the same keys as its variable keys
 AP.Defaults = {
-    -- What the auction lists' percentages, the deal glows and the bag glow measure against: the Avg Min Buyout of the
-    -- hourly prices or Auctionator's scans, TSM's Market Value of the player's own Auction House or TSM's region sale
-    -- average (AP.Trend.MarketValue)
+    -- What the auction lists' percentages, the deal glows and the bag glow measure against: List Average (hourly API),
+    -- Auctionator List Average, TSM Market Value or TSM Region Sale Avg (AP.Trend.MarketValue)
     measureAgainst = "average",
     -- Days of lowest prices the Avg Min Buyout averages, 7 or 14
     averageDays = 7,
-    -- Each feature in the Auction House, all on by default: the Relative column in Auctionator's lists and in
-    -- Blizzard's, the deal glows, the glow on items worth selling, and the Full Scan and Sale Scan buttons
+    -- Each feature in the Auction House, all on by default: the Relative column in Blizzard's and Auctionator's lists,
+    -- deal threshold and glows, Full Scan, Sale Scan and selling glow and threshold
     columnAuctionator = true,
     columnBlizzard = true,
+    dealThresholdPct = 20,
     highlightDeals = true,
     bagGlow = true,
     fullScanButton = true,
@@ -94,7 +94,23 @@ end
 function AP.ItemID(itemRef)
     if type(itemRef) == "table" then return itemRef.itemID end
     if type(itemRef) == "string" then return tonumber(itemRef:match("item:(%d+)") or itemRef:match("^i:(%d+)")) end
+    if type(itemRef) == "number" then return itemRef end
     return nil
+end
+
+-- Weapons, armor and profession tools, which sell less often than stackable items
+function AP.IsEquipment(classID)
+    return classID == Enum.ItemClass.Weapon or classID == Enum.ItemClass.Armor or classID == Enum.ItemClass.Profession
+end
+
+-- Bare item key for a gear search or a row that carries only an item ID
+function AP.BaseItemKey(itemID)
+    return { itemID = itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
+end
+
+function AP.SameItemKey(a, b)
+    return a ~= nil and b ~= nil and a.itemID == b.itemID and (a.itemLevel or 0) == (b.itemLevel or 0)
+        and (a.itemSuffix or 0) == (b.itemSuffix or 0) and (a.battlePetSpeciesID or 0) == (b.battlePetSpeciesID or 0)
 end
 
 -- "13m" for a time(): minutes within the hour, hours within the day, days after that

@@ -1,9 +1,8 @@
 local _, AP = ...
 
--- "Highlight Deals", a checkbox beside Full Scan on Auctionator's Shopping tab. While it is ticked, deals glow green in
--- the buy lists, Blizzard's and Auctionator's alike; unticked, no row glows. A deal is at least 20% under the market
--- value, and with the TSM app sells at least its kind's rate, gear's or other items' (AP.Trend.IsDeal). The label counts the deals in the Shopping tab's results. The
--- choice is saved, like a filter, and starts ticked
+-- "Highlight Deals", a checkbox beside Full Scan on Blizzard's Buy tab and (when installed) Auctionator's Shopping tab.
+-- While ticked, deals glow green in every buy list; unticked, no row glows. A deal is at least 20% under the market
+-- value, and with the TSM app sells at least its kind's rate (AP.Trend.IsDeal). The label counts deals in the list.
 AP.HighlightDeals = {}
 
 local LABEL = "Highlight Deals"
@@ -15,25 +14,28 @@ local GAP = 8
 local GLOW_ATLAS = "auctionhouse-ui-row-highlight"
 AP.HighlightDeals.DEAL_COLOR = GREEN_FONT_COLOR
 
--- Auctionator's buy lists, by the global name of the frame holding each: shopping results, and the buy screens of one
--- item and of one commodity. Auctionator makes them on or shortly after the first Auction House visit
+-- Auctionator's buy lists, by the global name of the frame holding each
 local LISTING_HOLDERS = { "AuctionatorShoppingFrame", "AuctionatorBuyItemFrame", "AuctionatorBuyCommodityFrame" }
 local COUNTED_HOLDER = "AuctionatorShoppingFrame"
 
-local checkbox
+local blizzardCheckbox, auctionatorCheckbox
+local blizzardHooked = false
 local attached = {}
 
 function AP.HighlightDeals.IsOn()
     return AP.DB().highlightDeals ~= false
 end
 
+local function setCheckboxLabel(box, deals)
+    if not box then return end
+    local label = deals and ("%s (%d)"):format(LABEL, deals) or LABEL
+    box.Text:SetText(label)
+    box:SetHitRectInsets(0, -(4 + box.Text:GetStringWidth()), 0, 0)
+end
+
 -- ===== Auctionator's rows =====
--- Per-row glows live here, keyed by Auctionator's rows, never on their frames
 local glows = setmetatable({}, { __mode = "k" })
 
--- The Relative column marks deals on each entry as it decorates it, so a row only reads its mark. Runs each time its
--- listing lays the row out, which every listing does again for all its rows once a setting changes, the switch
--- included, since the column then works the entries out again (TrendColumn.lua)
 local function paintRow(_, row)
     local rowData = row.rowData
     if AP.HighlightDeals.IsOn() and type(rowData) == "table" and rowData.apDeal then
@@ -53,27 +55,45 @@ local function paintRow(_, row)
     end
 end
 
--- The label with the number of deals in the Shopping tab's results, counted each time the listing shows them anew;
--- the plain label while there are none
-local function updateCount()
+local function updateAuctionatorCount()
+    if not auctionatorCheckbox then return end
     local provider = _G[COUNTED_HOLDER] and _G[COUNTED_HOLDER].DataProvider
     local results = provider and provider.results
     local size = type(results) == "table" and #results or 0
-    local label = LABEL
-    if size > 0 then
-        local deals = 0
-        for index = 1, size do
-            if results[index].apDeal then deals = deals + 1 end
-        end
-        label = ("%s (%d)"):format(LABEL, deals)
+    if size == 0 then
+        setCheckboxLabel(auctionatorCheckbox, nil)
+        return
     end
-    checkbox.Text:SetText(label)
-    checkbox:SetHitRectInsets(0, -(4 + checkbox.Text:GetStringWidth()), 0, 0)
+    local deals = 0
+    for index = 1, size do
+        if results[index].apDeal then deals = deals + 1 end
+    end
+    setCheckboxLabel(auctionatorCheckbox, deals)
 end
 
--- Each listing paints a row as its scroll box lays it out, after Auctionator has filled it in; the shopping results
--- also count their deals after every update. True once all are in place
+local function updateBlizzardCount()
+    if not blizzardCheckbox then return end
+    local browse = AuctionHouseFrame and AuctionHouseFrame.BrowseResultsFrame
+    local results = browse and browse.browseResults
+    local size = type(results) == "table" and #results or 0
+    if size == 0 then
+        setCheckboxLabel(blizzardCheckbox, nil)
+        return
+    end
+    local deals = 0
+    for index = 1, size do
+        local entry = results[index]
+        local itemRef = entry and AP.Trend.RefFor(entry)
+        if itemRef then
+            local _, pct, trusted = AP.Trend.Relative(entry.minPrice, itemRef, AP.Trend.UP_RED)
+            if AP.Trend.IsDeal(pct, trusted, itemRef) then deals = deals + 1 end
+        end
+    end
+    setCheckboxLabel(blizzardCheckbox, deals)
+end
+
 local function attachListings()
+    if not AP.Bridge.Available() then return true end
     local done = true
     for _, holderName in ipairs(LISTING_HOLDERS) do
         local holder = _G[holderName]
@@ -82,7 +102,7 @@ local function attachListings()
         if not attached[holderName] and scrollBox then
             ScrollUtil.AddInitializedFrameCallback(scrollBox, paintRow, AP)
             if holderName == COUNTED_HOLDER then
-                hooksecurefunc(listing, "UpdateTable", function() if checkbox then updateCount() end end)
+                hooksecurefunc(listing, "UpdateTable", updateAuctionatorCount)
             end
             attached[holderName] = true
         end
@@ -91,10 +111,9 @@ local function attachListings()
     return done
 end
 
--- ===== Checkbox =====
--- One kind's rule, such as "gear at least 20% below it", and with TSM's sale rates the rate it must sell at
+-- ===== Checkboxes =====
 local function kindRule(kind, items, below, rates)
-    local rule = ("%s at least %d%% below %s"):format(items, AP.Trend.DEAL_PCT, below)
+    local rule = ("%s at least %d%% below %s"):format(items, AP.Trend.DealThreshold(), below)
     if rates then
         rule = rule .. (" that TSM sees sell at least %d%% of the time in the region"):format(kind.rate)
     end
@@ -111,43 +130,69 @@ local function fillTooltip(tooltip)
         .. ". The number counts the deals in these results.")
 end
 
--- After Full Scan on the Export Results row, or in its place while Full Scan Button is unticked
-local function placeCheckbox()
-    local scanButton = AP.FullScanButton.Button()
-    checkbox:ClearAllPoints()
+local function placeCheckbox(box, scanButton)
+    if not (box and scanButton) then return end
+    box:ClearAllPoints()
     if AP.DB().fullScanButton then
-        checkbox:SetPoint("LEFT", scanButton, "RIGHT", GAP, 0)
+        box:SetPoint("LEFT", scanButton, "RIGHT", GAP, 0)
     else
-        checkbox:SetPoint("LEFT", scanButton, "LEFT", 0, 0)
+        box:SetPoint("LEFT", scanButton, "LEFT", 0, 0)
     end
 end
 
--- The same switch shows as Highlight Deals on the settings page, so the checkbox follows a change there
-AP.OnSettingsChanged(function()
-    if not checkbox then return end
-    checkbox:SetChecked(AP.HighlightDeals.IsOn())
-    placeCheckbox()
-end)
-
--- On the Export Results row with Full Scan's parent, so it hides whenever a buy screen covers the results; true once
--- the checkbox and every listing are in place
-function AP.HighlightDeals.Ensure()
-    local listingsReady = attachListings()
-    if checkbox then return listingsReady end
-    local scanButton = AP.FullScanButton.Button()
-    if not scanButton then return false end
-
-    checkbox = AP.CreateCheckbox(scanButton:GetParent(), LABEL)
-    placeCheckbox()
-    checkbox:SetChecked(AP.HighlightDeals.IsOn())
-    AP.AttachTooltip(checkbox, fillTooltip)
-    -- The template plays no sound, so the click plays the checkbox sounds Blizzard's options use
-    checkbox:SetScript("OnClick", function(self)
+local function makeCheckbox(parent, scanButton)
+    local box = AP.CreateCheckbox(parent, LABEL)
+    placeCheckbox(box, scanButton)
+    box:SetChecked(AP.HighlightDeals.IsOn())
+    AP.AttachTooltip(box, fillTooltip)
+    box:SetScript("OnClick", function(self)
         local checked = self:GetChecked()
         AP.DB().highlightDeals = checked
         PlaySound(checked and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
         AP.SettingsChanged()
     end)
-    updateCount()
-    return listingsReady
+    return box
+end
+
+-- Sync both checkboxes and the Blizzard deal count whenever a setting changes
+AP.OnSettingsChanged(function()
+    local on = AP.HighlightDeals.IsOn()
+    if blizzardCheckbox then
+        blizzardCheckbox:SetChecked(on)
+        placeCheckbox(blizzardCheckbox, AP.FullScanButton.BlizzardButton())
+        updateBlizzardCount()
+    end
+    if auctionatorCheckbox then
+        auctionatorCheckbox:SetChecked(on)
+        placeCheckbox(auctionatorCheckbox, AP.FullScanButton.Button())
+        updateAuctionatorCount()
+    end
+end)
+
+function AP.HighlightDeals.Ensure()
+    if not blizzardCheckbox then
+        local browse = AuctionHouseFrame and AuctionHouseFrame.BrowseResultsFrame
+        local scanButton = AP.FullScanButton.BlizzardButton()
+        if browse and scanButton then
+            blizzardCheckbox = makeCheckbox(browse, scanButton)
+            if not blizzardHooked then
+                blizzardHooked = true
+                hooksecurefunc(browse, "UpdateBrowseResults", updateBlizzardCount)
+                hooksecurefunc(browse, "Reset", updateBlizzardCount)
+            end
+            updateBlizzardCount()
+        end
+    end
+
+    if not AP.Bridge.Available() then return blizzardCheckbox ~= nil end
+
+    local listingsReady = attachListings()
+    if not auctionatorCheckbox then
+        local scanButton = AP.FullScanButton.Button()
+        if scanButton then
+            auctionatorCheckbox = makeCheckbox(scanButton:GetParent(), scanButton)
+            updateAuctionatorCount()
+        end
+    end
+    return blizzardCheckbox ~= nil and auctionatorCheckbox ~= nil and listingsReady
 end

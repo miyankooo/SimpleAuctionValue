@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Title: Simple Auction Value TSM
+## Title: Simple Auction Value TSM Helper
 ## Notes: Reads the TSM desktop app's data for Simple Auction Value. Simple Auction Value loads it only where TSM's AppHelper folder is installed.
 ## Author: miyanko
 ## Version: @project-version@

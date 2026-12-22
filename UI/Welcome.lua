@@ -5,19 +5,18 @@ local _, AP = ...
 -- (Blizzard_Channels/Mainline/CreateChannelPopup.xml)
 
 -- Raised whenever the guide's message changes, so every account sees the new one once
-local GUIDE_VERSION = 1
+local GUIDE_VERSION = 2
 
 local SECTIONS = {
-    { "Its Own Prices", AP.title .. " reads the lowest price of every item on your faction's Auction House from "
-        .. "Blizzard's auction data, every hour. No scan needed." },
-    { "14 Days of History", "Each item's Avg Min Buyout is the average of its hourly lowest prices over the last 7 or "
-        .. "14 days, as you pick, without the cheapest and dearest fifth of the hours. Every percentage measures against it." },
-    { "Where It Shows", "Item tooltips show the latest price, the Avg Min Buyout and how far the latest price sits from "
-        .. "it. In the Auction House, the Relative column and the deal glows go by the same figures." },
-    { "Auctionator and TSM", "Your Auctionator scans and the TSM desktop app add their own figures in their own tooltip "
-        .. "sections. Pick each line on the Tooltip settings page." },
-    { "Staying Current", "Simple Auction DB, which the CurseForge app installs with it, brings new prices once a day. They "
-        .. "show after your next login or /reload." },
+    { "Standalone Prices", AP.title .. " runs on its own without Auctionator or TradeSkillMaster. Simple Auction DB "
+        .. "brings 14 days of hourly Auction House history once a day after 17:00 UTC." },
+    { "Live Spot Scans", "Browse the Auction House or click Full Scan on Blizzard's Buy tab to record live spot prices "
+        .. "in the addon's own scan database. Newer in-game scans automatically replace the daily snapshot price." },
+    { "Where It Shows", "Item tooltips show the latest spot price, the 7- or 14-day Avg Min Buyout and how they compare. "
+        .. "In the Auction House, the Relative column and Highlight Deals use the same market value." },
+    { "Optional Auctionator and TSM", "With Auctionator installed, its scans get their own Avg Min Buyout section in "
+        .. "tooltips and variant market values for gear alongside its tab features. With the TSM desktop app, TSM figures and "
+        .. "region sale rates join automatically." },
 }
 
 -- Dialog metrics from the design rules: width 440, content 24 in from the sides and 40 from the top, sections 24

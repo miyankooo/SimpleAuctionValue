@@ -1,13 +1,13 @@
 ## Interface: 16001
 ## Title: Simple Auction Value
-## Notes: Its own auction prices and 14-day price history for your Auction House: every price against its Avg Min Buyout. Optional: adds TSM's market value and sale rate from the TSM desktop app.
+## Notes: Its own auction prices, in-game scan data and 14-day price history for your Auction House: every price against its Avg Min Buyout. Optional: displays Auctionator and TSM data too.
 ## Author: miyanko
 ## Version: @project-version@
 ## Category: Auctions
 ## IconTexture: Interface\Icons\ability_racial_timeismoney
 ## X-Curse-Project-ID: 1785941
-## Dependencies: Auctionator
-## SavedVariables: SimpleAuctionValueSettings
+## OptionalDeps: Auctionator
+## SavedVariables: SimpleAuctionValueSettings, SimpleAuctionValueScans
 ## AddonCompartmentFunc: SimpleAuctionValue_CompartmentClick
 ## AddonCompartmentFuncOnEnter: SimpleAuctionValue_CompartmentEnter
 ## AddonCompartmentFuncOnLeave: SimpleAuctionValue_CompartmentLeave
@@ -16,6 +16,7 @@ Modules\Init.lua
 Modules\Bridge.lua
 Modules\TSM.lua
 Modules\Prices.lua
+Modules\Scan.lua
 Modules\PriceHistory.lua
 Modules\Tooltip.lua
 Modules\TrendColumn.lua

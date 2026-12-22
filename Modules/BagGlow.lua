@@ -52,7 +52,12 @@ function AP.BagGlow.Repaint()
     end)
 end
 
--- Post-hook the mixin before any buttons exist; SetItemInfo runs on every refresh, so recycled buttons drop the glow on their own when an item stops being favorable
-hooksecurefunc(AuctionatorGroupsViewItemMixin, "SetItemInfo", function(self, info)
-    apply(self, info and info.itemLink)
-end)
+-- Post-hook the mixin when Auctionator is loaded; SetItemInfo runs on every refresh, so recycled buttons drop the glow on their own when an item stops being favorable
+if AuctionatorGroupsViewItemMixin then
+    hooksecurefunc(AuctionatorGroupsViewItemMixin, "SetItemInfo", function(self, info)
+        apply(self, info and info.itemLink)
+    end)
+    AP.Scan.OnEvent(function(step)
+        if step == "updated" then AP.BagGlow.Repaint() end
+    end)
+end

@@ -1,4 +1,5 @@
 local _, AP = ...
+if not AP.Bridge.Available() then return end
 
 -- Relative column for Auctionator's shopping results, the selling tab's current prices and the shopping buy screens of one item and of one commodity; it stores a display string and a numeric sort key on every result entry. The provider mixins exist at load time; the AH frames that copy them are created on first open
 
@@ -180,7 +181,7 @@ local function decorateCommodity(provider, entries)
     local itemID = provider:GetParent().expectedItemID
     if type(entries) ~= "table" or not itemID then return end
     decorated[provider] = decorateCommodity
-    local itemRef = AP.Bridge.BaseItemKey(itemID)
+    local itemRef = AP.BaseItemKey(itemID)
     for _, entry in ipairs(entries) do
         setTrend(entry, entry.price, itemRef, AP.Trend.UP_RED)
     end

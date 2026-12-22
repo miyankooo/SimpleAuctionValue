@@ -1,17 +1,12 @@
 local _, AP = ...
 
--- The relative value: a price against the item's market value. That is the Avg Min Buyout of its lowest prices, from
--- the hourly prices of the player's own Auction House (Modules/Prices.lua), else from Auctionator's own history; on
--- request TSM's Market Value of their own Auction House or its region sale average wherever TSM has one
+-- The relative value: a price against the item's market value. That is the Avg Min Buyout of the hourly prices of the
+-- player's own Auction House (Modules/Prices.lua), or Auctionator's own history for gear variants or items the hourly
+-- feed lacks; on request TSM's Market Value or region sale average wherever TSM has one. Spot prices come from the
+-- newer of our own in-game scans (Modules/Scan.lua) and the latest hourly snapshot.
 AP.Trend = {}
 
 -- ===== Avg Min Buyout =====
--- One logic for every source of lowest prices: each snapshot's lowest price over the last 7 or 14 days, as the player
--- picks, averaged without the cheapest and dearest fifth of the snapshots, as .github/prices.py does for the hourly
--- prices. Auctionator keeps one snapshot per day, its day's lowest buyout, for 21 days by default, so its days count as
--- they are and the hourly prices' hours as days of 24. In a backtest on 7 days of hourly lowest prices (2026-12-14)
--- this trimmed average beat the plain average, with fewer false alarms, and the median, with a bigger rebound after a
--- deal
 local function windowDays()
     return AP.DB().averageDays == 14 and 14 or 7
 end
@@ -35,10 +30,11 @@ local function trimmedAverage(prices)
     return math.floor(total / (#prices - 2 * cut) + 0.5)
 end
 
--- The Avg Min Buyout of one price-database key from Auctionator's lowest buyout of each day inside the window, and the
--- days it rests on; nil without any
+-- The Avg Min Buyout of one Auctionator database key from its daily lowest buyouts inside the window, and the days it rests on
 local function averageFor(dbKey)
-    local today, lowest, days = AP.Bridge.Today(), {}, windowDays()
+    local today = AP.Bridge.Today()
+    if not today then return nil end
+    local lowest, days = {}, windowDays()
     for _, entry in ipairs(AP.Bridge.PriceHistory(dbKey)) do
         local day, price = tonumber(entry.rawDay), tonumber(entry.minSeen)
         if day and today - day < days and price and price > 0 then lowest[#lowest + 1] = price end
@@ -47,10 +43,9 @@ local function averageFor(dbKey)
     return { trimmedAverage(lowest), #lowest }
 end
 
--- Averages of this frame, false for keys without history. A listing decorates every row of one item in one pass, so they share one history build. Shortcut: cleared next frame, so prices recorded later never read stale, but distinct items still build their history each time; a cache cleared when a scan price comes in would cover that
+-- Averages of this frame, false for keys without history, cleared next frame so newly recorded scans never read stale
 local frameAverages
 
--- Keyed by window too, so a changed Average Over never reads the other window's figure
 local function cachedAverage(dbKey)
     if not frameAverages then
         frameAverages = {}
@@ -63,9 +58,9 @@ local function cachedAverage(dbKey)
     return frameAverages[cacheKey] or nil
 end
 
--- First key with usable history, so a suffix or item-level key measures against its own market before the pooled
--- base item, matching Auctionator's price lookups, the days of history behind it and that key
+-- First Auctionator key with usable history, so a suffix or item-level key measures against its own market before the pooled base item
 function AP.Trend.AverageFor(itemRef)
+    if not AP.Bridge.Available() then return nil end
     for _, dbKey in ipairs(AP.Bridge.DBKeys(itemRef) or {}) do
         local average = cachedAverage(dbKey)
         if average and average[1] > 0 then return average[1], average[2], dbKey end
@@ -77,7 +72,7 @@ end
 function AP.Trend.RefFor(entry)
     if entry.itemLink then return entry.itemLink end
     if entry.itemKey then return entry.itemKey end
-    if entry.itemID then return AP.Bridge.BaseItemKey(entry.itemID) end
+    if entry.itemID then return AP.BaseItemKey(entry.itemID) end
     return nil
 end
 
@@ -97,24 +92,27 @@ function AP.Trend.Percent(currentPrice, average)
 end
 
 -- ===== Kinds =====
--- A buyer's deal is 20% under the market value at the TSM sale rate of its kind: 60% for gear, meaning weapons, armor
--- and profession tools, which sells less often, and 80% for all other items. On a full scan of Forever's EU auction
--- house (2026-11-15), 20% matched 19 items at 80% and 104 at 60%
+-- Default deal threshold (configurable via dealThresholdPct), with TSM sale rates by item kind: 60% for gear
+-- (weapons, armor and profession tools) and 80% for all other items
 AP.Trend.DEAL_PCT = 20
 AP.Trend.GEAR = { rate = 60 }
 AP.Trend.OTHER = { rate = 80 }
 
--- The item's kind by Auctionator's own rule for gear, from the item's class, which the client knows without loading
--- the item; an item key or a link, anything else counting as another item
+function AP.Trend.DealThreshold()
+    return AP.DB().dealThresholdPct or AP.Trend.DEAL_PCT
+end
+
+-- The item's kind from the item's class, which the client knows without loading the item
 local function kindOf(itemRef)
     local itemID = AP.ItemID(itemRef)
-    local gear = itemID and AP.Bridge.IsEquipment(select(6, C_Item.GetItemInfoInstant(itemID)))
+    local gear = itemID and AP.IsEquipment(select(6, C_Item.GetItemInfoInstant(itemID)))
     return gear and AP.Trend.GEAR or AP.Trend.OTHER
 end
 
 -- "+N%" / "-N%" / "0%" in the colour of its distance from the market value: green from the threshold the glows use on
--- the good side of mode (the Good Selling Price for a seller, DEAL_PCT for a buyer), red as far on the bad side, yellow in between, so green figures match the price a deal needs. Grey when fewer than MIN_DAYS
--- of history back it; nil pct yields nil so callers can skip an empty trend
+-- the good side of mode (the Good Selling Price for a seller, DEAL_PCT for a buyer), red as far on the bad side,
+-- yellow in between, so green figures match the price a deal needs. Grey when fewer than MIN_DAYS of history back it;
+-- nil pct yields nil so callers can skip an empty trend
 function AP.Trend.Colorize(pct, mode, days)
     if type(pct) ~= "number" then return nil end
 
@@ -122,34 +120,33 @@ function AP.Trend.Colorize(pct, mode, days)
     local text = pct == 0 and "0%" or ("%+.0f%%"):format(pct)
     if days and days < AP.Trend.MIN_DAYS then return GRAY_FONT_COLOR:WrapTextInColorCode(text) end
     local seller = mode == AP.Trend.UP_GREEN
-    local threshold = seller and AP.DB().sellThresholdPct or AP.Trend.DEAL_PCT
+    local threshold = seller and AP.DB().sellThresholdPct or AP.Trend.DealThreshold()
     local gain = seller and pct or -pct
     local color = gain >= threshold and GREEN_FONT_COLOR or gain <= -threshold and RED_FONT_COLOR or YELLOW_FONT_COLOR
     return color:WrapTextInColorCode(text)
 end
 
--- Whether Auctionator's figure rests on a key of the item's own suffix or item level rather than its base item. The
--- hourly prices pool every variant of an item ID, so such a variant keeps its own figure
+-- Whether Auctionator's figure rests on a key of the item's own suffix or item level rather than its base item
 local function ownVariant(itemRef, dbKey)
     local keys = dbKey and AP.Bridge.DBKeys(itemRef)
     return keys ~= nil and #keys > 1 and dbKey ~= keys[#keys]
 end
 
--- The TSM figures the auction lists can measure against, by the value of Measure Against on the Auction House page:
--- each with its lookup, whether its data is loaded and its name in the player's words. The Avg Min Buyout needs no
--- entry: it is what every choice falls back to
-local TSM_REFERENCES = {
+-- Optional market value sources picked by Measure Against on the Auction House page; List Average is the fallback
+local REFERENCES = {
+    auctionator = { value = AP.Trend.AverageFor, loaded = AP.Bridge.Available, name = "Auctionator's list average" },
     market = { value = AP.TSM.MarketValue, loaded = AP.TSM.HasMarketValues, name = "TSM's market value" },
-    sale = { value = AP.TSM.SaleAverage, loaded = AP.TSM.HasSaleRates, name = "TSM's region sale average" },
+    sale = { value = AP.TSM.SaleAverage, loaded = AP.TSM.HasSaleAverage, name = "TSM's region sale average" },
 }
 
--- The item's market value, which every percentage in the auction lists measures against: the TSM figure Measure Against
--- picks, where the TSM app has one for the item, with no days, since TSM scans every day itself; otherwise the Avg Min
--- Buyout of the hourly prices, else of Auctionator's history, and the days behind it
+-- The item's market value, which every percentage in the auction lists measures against: the chosen Measure Against
+-- source where available, else a variant's own Auctionator average, else the hourly API List Average, else Auctionator
 function AP.Trend.MarketValue(itemRef)
-    local reference = TSM_REFERENCES[AP.DB().measureAgainst]
-    local value = reference and reference.value(itemRef)
-    if value then return value, nil end
+    local reference = REFERENCES[AP.DB().measureAgainst]
+    if reference then
+        local value, days = reference.value(itemRef)
+        if value then return value, days end
+    end
     local average, days, dbKey = AP.Trend.AverageFor(itemRef)
     if average and ownVariant(itemRef, dbKey) then return average, days end
     local hourly, hourlyDays = AP.Trend.HourlyAverage(itemRef)
@@ -157,24 +154,37 @@ function AP.Trend.MarketValue(itemRef)
     return average, days
 end
 
--- The item's latest lowest price by the same rule: a variant's own Auctionator price or one Auctionator saw after the
--- latest hourly snapshot, else the snapshot's, else Auctionator's older one
+-- Hybrid spot price and its timestamp: a gear variant's own Auctionator price when present, otherwise the newest of
+-- our in-game scan, Auctionator's scan and SimpleAuctionDB's latest snapshot
 function AP.Trend.LatestPrice(itemRef)
-    local price, dbKey = AP.Bridge.AuctionPrice(itemRef)
-    if price and (ownVariant(itemRef, dbKey) or (AP.Bridge.SeenTime(dbKey) or 0) > (AP.Prices.Time() or 0)) then
-        return price
+    local scanPrice, scanTime = AP.Scan.Price(itemRef)
+    local apiTime = AP.Prices.Time()
+    local atrPrice, dbKey = AP.Bridge.AuctionPrice(itemRef)
+    local atrTime = dbKey and AP.Bridge.SeenTime(dbKey) or nil
+    if atrPrice and ownVariant(itemRef, dbKey) then
+        return atrPrice, atrTime
     end
-    return AP.Prices.Latest(itemRef) or price
+    local bestPrice, bestTime = scanPrice, scanTime
+    if atrPrice and atrTime and (not bestTime or atrTime > bestTime) then
+        bestPrice, bestTime = atrPrice, atrTime
+    end
+    if bestPrice and (not apiTime or (bestTime or 0) > apiTime) then
+        return bestPrice, bestTime
+    end
+    local apiPrice = AP.Prices.Latest(itemRef)
+    if apiPrice then return apiPrice, apiTime end
+    if atrPrice and not apiTime then return atrPrice, atrTime end
+    return nil, nil
 end
 
 -- The name of what the lists measure against, for texts such as the Highlight Deals tooltip
 function AP.Trend.ReferenceName()
-    local reference = TSM_REFERENCES[AP.DB().measureAgainst]
-    return reference and reference.loaded() and reference.name or "the Avg Min Buyout"
+    local reference = REFERENCES[AP.DB().measureAgainst]
+    return reference and reference.loaded() and reference.name or "the List Average"
 end
 
 -- A price against the item's market value, in the colours of mode. Returns the coloured text, the percentage and
--- whether enough data backs it for a glow, which a thin Auctionator history does not; nil text without a market value
+-- whether enough data backs it for a glow; nil text without a market value
 function AP.Trend.Relative(price, itemRef, mode)
     local value, days = AP.Trend.MarketValue(itemRef)
     local pct = AP.Trend.Percent(price, value)
@@ -189,11 +199,10 @@ end
 
 -- Whether a buyer's percentage from AP.Trend.Relative makes a deal, the rows Highlight Deals lights: trusted, and at
 -- least DEAL_PCT under the market value. With the TSM app's sale rates loaded, TSM must also see the item sell at least
--- its kind's rate across the region, the only sale rate TSM publishes, so an item that rarely sells is no deal however
--- cheap. Auctionator alone knows no sale rate, so it asks for none
+-- its kind's rate across the region, so an item that rarely sells is no deal however cheap
 function AP.Trend.IsDeal(pct, trusted, itemRef)
     if not trusted then return false end
-    if pct > -AP.Trend.DEAL_PCT then return false end
+    if pct > -AP.Trend.DealThreshold() then return false end
     if not AP.TSM.HasSaleRates() then return true end
     local salePercent = AP.Trend.SalePercent(AP.TSM.SaleRate(itemRef))
     return salePercent ~= nil and salePercent >= kindOf(itemRef).rate

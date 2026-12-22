@@ -85,7 +85,9 @@ function SimpleAuctionValue_LoadTSMData(tag, realmOrRegion, data)
     end
     -- downloadTime is when TSM built the block, the time TSM's own "last updated" goes by (AuctionDB.lua)
     local built = tonumber(data:sub(1, dataStart):match("downloadTime=(%d+)"))
-    blocks[tag] = { fields = fields, built = built, body = data:sub(dataStart + 1, -3) }
+    local body = data:sub(dataStart + 1, -3)
+    if body == "" then return end
+    blocks[tag] = { fields = fields, built = built, body = body }
 end
 
 -- A block's rows by item string, "i:<itemID>" for a plain item. A variant such as i:259891::i1 also answers for its
@@ -165,9 +167,11 @@ function AP.TSM.Has(field)
     return block ~= nil and block.fields[field] ~= nil
 end
 
--- Whether TSM's Market Value, which the lists can measure against, and the sale rates, which deals need, are loaded
+-- Whether TSM's Market Value, region sale average, sale rates or any TSM block is loaded
 function AP.TSM.HasMarketValues() return AP.TSM.Has("marketValue") end
+function AP.TSM.HasSaleAverage() return AP.TSM.Has("regionSale") end
 function AP.TSM.HasSaleRates() return AP.TSM.Has("regionSalePercent") end
+function AP.TSM.HasAny() return next(blocks) ~= nil end
 
 -- When TSM built its Market Values, else its region sale figures, as time(), every few hours or about daily. Not when
 -- the app last synced, which says only that the app looked for news. nil without either
