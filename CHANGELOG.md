@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.0](https://github.com/miyankooo/SimpleAuctionValue/compare/v3.0.0...v3.1.0) (2026-12-22)
+
+
+### Features
+
+* run standalone without Auctionator or TSM with built-in spot scanning, Blizzard AH controls and Buying/Selling settings ([ceb879a](https://github.com/miyankooo/SimpleAuctionValue/commit/ceb879ab4e38e8b289036b013399fb8f99280d1d))
+
 ## [3.0.0](https://github.com/miyankooo/SimpleAuctionValue/compare/v2.11.1...v3.0.0) (2026-12-15)
 
 
