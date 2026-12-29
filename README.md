@@ -35,12 +35,11 @@ See at a glance if an Auction House price is a good deal, with 14 days of price 
 - Items worth selling glow green in the Selling tab
 - Sale Scan gets live prices for everything in your bags
 
-## With the TSM desktop app
+## With TradeSkillMaster
 
 - Tooltips can show Market Value, Region Sale Avg and Region Sale Rate
 - Deals must also sell often to glow
-- In the desktop app, use Add Realm to add your ruleset and faction, such as EU - PvP (A)
-- TradeSkillMaster itself can stay disabled
+- Keep TradeSkillMaster enabled and use Add Realm in the TSM desktop app to add your ruleset and faction, such as EU - PvP (A)
 
 ## Good to know
 
