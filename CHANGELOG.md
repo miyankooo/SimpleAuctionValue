@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.1](https://github.com/miyankooo/SimpleAuctionValue/compare/v3.1.0...v3.1.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* read TSM figures through TSM_API and remove obsolete SimpleAuctionValue_TSM helper ([08ca5b4](https://github.com/miyankooo/SimpleAuctionValue/commit/08ca5b48e2b0aea0e26f58c0c8a2d2c30b036aaa))
+
 ## [3.1.0](https://github.com/miyankooo/SimpleAuctionValue/compare/v3.0.0...v3.1.0) (2026-12-22)
 
 
