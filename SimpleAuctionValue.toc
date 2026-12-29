@@ -6,7 +6,7 @@
 ## Category: Auctions
 ## IconTexture: Interface\Icons\ability_racial_timeismoney
 ## X-Curse-Project-ID: 1785941
-## OptionalDeps: Auctionator
+## OptionalDeps: Auctionator, TradeSkillMaster
 ## SavedVariables: SimpleAuctionValueSettings, SimpleAuctionValueScans
 ## AddonCompartmentFunc: SimpleAuctionValue_CompartmentClick
 ## AddonCompartmentFuncOnEnter: SimpleAuctionValue_CompartmentEnter

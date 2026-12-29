@@ -8,7 +8,7 @@ local function minusPercent(value) return ("-%d%%"):format(value) end
 
 -- The red line under a row or option that needs TSM's data for the player's own Auction House. The TSM app downloads
 -- realm data only for the realms on the player's TSM account, which its Add Realm button extends
-local TSM_REALM_MISSING = "Needs the TSM desktop app's data for your ruleset and faction. Add it with Add Realm in the TSM app."
+local TSM_REALM_MISSING = "Needs the TradeSkillMaster addon enabled and the TSM desktop app with your ruleset and faction added."
 local AUCTIONATOR_MISSING = "Needs the Auctionator addon."
 local DB_MISSING = "Needs the Simple Auction DB addon."
 
@@ -73,7 +73,7 @@ local AUCTION_SECTIONS = {
                     hint = "Uses your own Auctionator scan history first, falling back to List Average where scans are missing." },
                 { "market", "TSM Market Value", "TSM's 14-day average of the cheapest listings on your faction's Auction House.", loaded = AP.TSM.HasMarketValues, missing = TSM_MISSING,
                     hint = "Best for everyday pricing: it sits closest to what listings go up at." },
-                { "sale", "TSM Region Sale Avg", "What items actually sold for across your region, every ruleset and both factions.", loaded = AP.TSM.HasSaleAverage, missing = "Needs the TSM desktop app's data. The List Average stands in.",
+                { "sale", "TSM Region Sale Avg", "What items actually sold for across your region, every ruleset and both factions.", loaded = AP.TSM.HasSaleAverage, missing = "Needs the TradeSkillMaster addon enabled. The List Average stands in.",
                     hint = "Best for judging what buyers pay. It often sits below listing prices, so more items show as worth selling and fewer as deals." },
             }, fallback = "average" },
         { "columnBlizzard", "Show in Blizzard AH", "Shows the Relative column in Blizzard's native Auction House lists.", checkbox = true,
@@ -84,7 +84,7 @@ local AUCTION_SECTIONS = {
     { "Buying", {
         { "dealThresholdPct", "Good Deal Threshold", "While you buy, a price at least this far below the market value shows green and counts as a deal. As far above shows red, anything between yellow.", 5, 90, 1, minusPercent,
             example = dealExample },
-        { "highlightDeals", "Highlight Deals", "Deals glow green in every buy list: items at least the Good Deal Threshold below the market value, and with the TSM desktop app only items that sell often in your region.", checkbox = true,
+        { "highlightDeals", "Highlight Deals", "Deals glow green in every buy list: items at least the Good Deal Threshold below the market value, and with TradeSkillMaster enabled only items that sell often in your region.", checkbox = true,
             hint = "The Highlight Deals checkbox beside Full Scan is the same switch." },
         { "fullScanButton", "Show Full Scan Button", "Shows Full Scan on Blizzard's Buy tab and Auctionator's Shopping tab, which reads live spot prices for every item in one go.", checkbox = true,
             hint = "Hidden, spot prices still refresh whenever you browse or search the Auction House." },
@@ -126,9 +126,8 @@ local HELP_SECTIONS = {
         .. "House page sets your Good Deal Threshold for buying and your Good Selling Price for selling." },
     { "Optional Auctionator and TSM", "Neither Auctionator nor TradeSkillMaster is required. With Auctionator installed, "
         .. AP.title .. " adds an Auctionator tooltip section with its own Avg Min Buyout, uses Auctionator's variant history "
-        .. "for gear suffixes and adds the Relative column, bag glow and Sale Scan to its tabs. With the TSM desktop app, add "
-        .. "your ruleset and faction with Add Realm, such as EU - PvP (A), to add TSM figures and region sale rates even with "
-        .. "the TradeSkillMaster addon disabled." },
+        .. "for gear suffixes and adds the Relative column, bag glow and Sale Scan to its tabs. With TradeSkillMaster enabled "
+        .. "and the TSM desktop app running, " .. AP.title .. " reads TSM figures and region sale rates through TSM_API." },
 }
 
 -- The Tooltip page: the order of the tooltip's sections, then a checkbox per row the addon adds to item tooltips,
@@ -146,7 +145,7 @@ end
 local TOOLTIP_SECTIONS = {
     { false, {
         { "tooltipOrder", "Section Order", "The order of the sections in item tooltips, each headed by its source.",
-            available = hasMultipleTooltipSources, missing = "Needs Auctionator or the TSM desktop app's data.",
+            available = hasMultipleTooltipSources, missing = "Needs Auctionator or TradeSkillMaster enabled.",
             hint = "SAV is " .. AP.title .. "'s own prices.",
             dropdown = {
                 orderOption("sav auctionator tsm"),
@@ -176,7 +175,7 @@ local TOOLTIP_SECTIONS = {
     { "TSM", {
         { "tooltipMinBuyout", "Min Buyout", "The lowest buyout in TSM's latest scan of your faction's Auction House.", checkbox = true, tsm = "minBuyout",
             hint = "It is as old as TSM's scan, so an in-game scan is often newer." },
-        { "tooltipMarketValue", "Market Value", "TSM's market value for your faction's Auction House: a weighted 14-day average of its cheapest listings, from the TSM desktop app.", checkbox = true, tsm = "marketValue",
+        { "tooltipMarketValue", "Market Value", "TSM's market value for your faction's Auction House: a weighted 14-day average of its cheapest listings.", checkbox = true, tsm = "marketValue",
             hint = "It sits closest to what listings go up at. TradeSkillMaster's own tooltip can show the same figure." },
         { "tooltipMarketTrend", "Now vs Market Value", "How far the latest spot price sits above or below TSM's market value.", checkbox = true, tsm = "marketValue",
             hint = "Above means the item lists high right now, below that it lists cheap." },
@@ -367,7 +366,7 @@ end
 local function rowAvailability(def)
     if def.tsm then
         if AP.TSM.Has(def.tsm) then return true end
-        return false, def.tsm:find("^region") and "Needs the TSM desktop app's data." or TSM_REALM_MISSING
+        return false, def.tsm:find("^region") and "Needs the TradeSkillMaster addon enabled." or TSM_REALM_MISSING
     elseif def.auctionator then
         if AP.Bridge.Available() then return true end
         return false, AUCTIONATOR_MISSING

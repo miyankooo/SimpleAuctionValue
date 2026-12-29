@@ -2,7 +2,7 @@ local _, AP = ...
 
 -- "Highlight Deals", a checkbox beside Full Scan on Blizzard's Buy tab and (when installed) Auctionator's Shopping tab.
 -- While ticked, deals glow green in every buy list; unticked, no row glows. A deal is at least 20% under the market
--- value, and with the TSM app sells at least its kind's rate (AP.Trend.IsDeal). The label counts deals in the list.
+-- value, and with TradeSkillMaster enabled sells at least its kind's rate (AP.Trend.IsDeal). The label counts deals in the list.
 AP.HighlightDeals = {}
 
 local LABEL = "Highlight Deals"

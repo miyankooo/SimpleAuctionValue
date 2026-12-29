@@ -4,7 +4,7 @@ local _, AP = ...
 -- Simple Auction Value: hybrid latest price (newer of our in-game scan and SimpleAuctionDB), the API Avg Min Buyout
 -- over 7 or 14 days, and Now vs Avg Min Buyout.
 -- Auctionator (optional): Auctionator's Auction line, Avg Min Buyout of Auctionator's daily lowest prices, and Now vs Avg Min Buyout.
--- TSM (optional): TSM desktop app's figures, with Now vs lines comparing Simple Auction Value's latest price.
+-- TSM (optional): TradeSkillMaster's figures via TSM_API, with Now vs lines comparing Simple Auction Value's latest price.
 -- Works standalone via TooltipDataProcessor.AddTooltipPostCall, and right after Auctionator's price lines when loaded.
 
 -- Only the two player-facing tooltips get the block
@@ -131,8 +131,7 @@ local function addBlock(tooltip, itemRef, fromAuctionator)
         end,
         -- The heading goes in only over a ticked row with a figure, so items TSM lacks get none
         tsm = function()
-            local built = AP.TSM.BuiltTime()
-            return addSection(tooltip, "TSM", built and AP.Age(built), {
+            return addSection(tooltip, "TSM", nil, {
                 { "Min Buyout", "tooltipMinBuyout", money(tsm("minBuyout", itemRef)) },
                 { "Market Value", "tooltipMarketValue", money(marketValue) },
                 { "Now vs Market Value", "tooltipMarketTrend", AP.Trend.Colorize(AP.Trend.Percent(latestPrice, marketValue), mode) },

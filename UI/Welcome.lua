@@ -15,8 +15,8 @@ local SECTIONS = {
     { "Where It Shows", "Item tooltips show the latest spot price, the 7- or 14-day Avg Min Buyout and how they compare. "
         .. "In the Auction House, the Relative column and Highlight Deals use the same market value." },
     { "Optional Auctionator and TSM", "With Auctionator installed, its scans get their own Avg Min Buyout section in "
-        .. "tooltips and variant market values for gear alongside its tab features. With the TSM desktop app, TSM figures and "
-        .. "region sale rates join automatically." },
+        .. "tooltips and variant market values for gear alongside its tab features. With TradeSkillMaster enabled, TSM figures "
+        .. "and region sale rates join automatically." },
 }
 
 -- Dialog metrics from the design rules: width 440, content 24 in from the sides and 40 from the top, sections 24

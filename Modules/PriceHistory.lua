@@ -198,7 +198,7 @@ function AP.Trend.SalePercent(rate)
 end
 
 -- Whether a buyer's percentage from AP.Trend.Relative makes a deal, the rows Highlight Deals lights: trusted, and at
--- least DEAL_PCT under the market value. With the TSM app's sale rates loaded, TSM must also see the item sell at least
+-- least DealThreshold under the market value. With TradeSkillMaster enabled, TSM must also see the item sell at least
 -- its kind's rate across the region, so an item that rarely sells is no deal however cheap
 function AP.Trend.IsDeal(pct, trusted, itemRef)
     if not trusted then return false end
