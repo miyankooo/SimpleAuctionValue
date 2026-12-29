@@ -1,0 +1,39 @@
+name: Export History
+
+# Read-only manual export of one house's cached hourly snapshots for offline backtesting.
+# Restores the existing prices-history cache without writing or deleting any cache keys.
+on:
+  workflow_dispatch:
+    inputs:
+      house:
+        description: House directory under history/ (such as eu-110)
+        default: eu-110
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v6
+        with:
+          path: history
+          key: prices-history-export-none
+          restore-keys: prices-history-
+
+      - name: Check house snapshots
+        env:
+          HOUSE: ${{ inputs.house }}
+        run: |
+          dir="history/$HOUSE"
+          test -d "$dir"
+          count=$(ls -1 "$dir"/*.json.gz | wc -l)
+          echo "Found $count snapshots in $dir"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prices-history-${{ inputs.house }}
+          path: history/${{ inputs.house }}
+          retention-days: 14
