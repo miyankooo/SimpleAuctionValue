@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.2](https://github.com/miyankooo/SimpleAuctionValue/compare/v3.1.1...v3.1.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* the settings, item tooltips and guide say how to get TSM figures back, such as enabling the TradeSkillMaster addon, and Highlight Deals finds deals again when TSM has no app data ([b162b10](https://github.com/miyankooo/SimpleAuctionValue/commit/b162b10733b5186ae0a732fd1a16dc89295b6ab9))
+
 ## [3.1.1](https://github.com/miyankooo/SimpleAuctionValue/compare/v3.1.0...v3.1.1) (2026-12-29)
 
 
