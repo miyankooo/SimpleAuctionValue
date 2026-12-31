@@ -1,6 +1,6 @@
 name: Interface
 
-# Once a day, compare the ## Interface of the tocs, the addon's and its TSM helper's, with the live
+# Once a day, compare the ## Interface of the toc with the live
 # WoW Forever version (Blizzard product wowf). When they differ, commit the new number to main as a
 # fix: and, once the addon has had its first release, release it: release-please opens the release
 # pull request, this job merges it, which tags vX.Y.Z, and starts release.yml's package job for that
@@ -32,7 +32,7 @@ jobs:
           interface=$(printf '%d%02d%02d' "$x" "$y" "$z")
           echo "Live WoW Forever $version, interface $interface"
           [[ $interface =~ ^[1-9][0-9]{4,}$ ]]
-          sed -i "s/^## Interface:.*/## Interface: $interface/" *.toc */*.toc
+          sed -i "s/^## Interface:.*/## Interface: $interface/" *.toc
           git diff --quiet && exit 0
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
