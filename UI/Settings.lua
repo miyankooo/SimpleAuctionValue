@@ -6,9 +6,6 @@ local _, AP = ...
 local function plusPercent(value) return ("+%d%%"):format(value) end
 local function minusPercent(value) return ("-%d%%"):format(value) end
 
--- The red line under a row or option that needs TSM's data for the player's own Auction House. The TSM app downloads
--- realm data only for the realms on the player's TSM account, which its Add Realm button extends
-local TSM_REALM_MISSING = "Needs the TradeSkillMaster addon enabled and the TSM desktop app with your ruleset and faction added."
 local AUCTIONATOR_MISSING = "Needs the Auctionator addon."
 local DB_MISSING = "Needs the Simple Auction DB addon."
 
@@ -32,12 +29,12 @@ end
 -- Sections in display order; a row is key, label, help, then for a slider its min, max, step and value formatter, and
 -- a row marked checkbox is a checkbox instead, one with a dropdown a dropdown. Every row's tooltip has two lines: the
 -- help, what the row does, and either hint, when to use it, or example, a worked example at the row's current value. A
--- row marked tsm, with the TSM field it shows, only applies with that field in the TSM app's data and greys out
+-- row marked tsm, with the TSM field it shows, only applies while TSM has that field's data and greys out
 -- without it. Labels say what a row sets in the player's words, so the page reads without its tooltips
 
 -- The Auction House page: what the lists' percentages measure against, how far from it a price counts as good, and
 -- each feature the addon adds there. Each option of the dropdown is a value, its label, its help, a hint on when it
--- suits and, for a TSM figure, whether its data is loaded and what a missing one means
+-- suits and, for a figure that can be missing, whether its data is loaded and why it is not
 local function hasAverageSource()
     return AP.Prices.HasData() or AP.Bridge.Available()
 end
@@ -50,8 +47,8 @@ local function hasMultipleTooltipSources()
     return AP.Bridge.Available() or AP.TSM.HasAny()
 end
 
-local TSM_MISSING = TSM_REALM_MISSING .. " The List Average stands in."
-local AUCTIONATOR_LIST_MISSING = AUCTIONATOR_MISSING .. " The List Average stands in."
+local STAND_IN = " The List Average stands in."
+local AUCTIONATOR_LIST_MISSING = AUCTIONATOR_MISSING .. STAND_IN
 local AUCTION_SECTIONS = {
     { "Relative Column", {
         { "averageDays", "Average Over", "How many days of lowest prices the List Average and Auctionator List Average average, in item tooltips and the auction lists.",
@@ -71,9 +68,9 @@ local AUCTION_SECTIONS = {
                     hint = "Works standalone without Auctionator or TSM, and follows your own Auction House hour by hour." },
                 { "auctionator", "Auctionator List Average", "The trimmed average of daily lowest prices from your own Auctionator scans over the chosen window.", loaded = AP.Bridge.Available, missing = AUCTIONATOR_LIST_MISSING,
                     hint = "Uses your own Auctionator scan history first, falling back to List Average where scans are missing." },
-                { "market", "TSM Market Value", "TSM's 14-day average of the cheapest listings on your faction's Auction House.", loaded = AP.TSM.HasMarketValues, missing = TSM_MISSING,
+                { "market", "TSM Market Value", "TSM's 14-day average of the cheapest listings on your faction's Auction House.", loaded = AP.TSM.HasMarketValues, missing = function() return AP.TSM.Missing("marketValue") .. STAND_IN end,
                     hint = "Best for everyday pricing: it sits closest to what listings go up at." },
-                { "sale", "TSM Region Sale Avg", "What items actually sold for across your region, every ruleset and both factions.", loaded = AP.TSM.HasSaleAverage, missing = "Needs the TradeSkillMaster addon enabled. The List Average stands in.",
+                { "sale", "TSM Region Sale Avg", "What items actually sold for across your region, every ruleset and both factions.", loaded = AP.TSM.HasSaleAverage, missing = function() return AP.TSM.Missing("regionSale") .. STAND_IN end,
                     hint = "Best for judging what buyers pay. It often sits below listing prices, so more items show as worth selling and fewer as deals." },
             }, fallback = "average" },
         { "columnBlizzard", "Show in Blizzard AH", "Shows the Relative column in Blizzard's native Auction House lists.", checkbox = true,
@@ -131,8 +128,8 @@ local HELP_SECTIONS = {
 }
 
 -- The Tooltip page: the order of the tooltip's sections, then a checkbox per row the addon adds to item tooltips,
--- headed by the source each row's tooltip heading names. A row marked tsm greys out without the TSM app's data, where
--- the tooltip never shows it. Each order option names the sources short, so it fits the dropdown
+-- headed by the source each row's tooltip heading names. A row marked tsm greys out without TSM's data, and its
+-- section says why under the title. Each order option names the sources short, so it fits the dropdown
 local SOURCE_NAMES = { sav = { AP.title, "SAV" }, auctionator = { "Auctionator", "Auctionator" }, tsm = { "TSM", "TSM" } }
 local function orderOption(value)
     local long, short = {}, {}
@@ -173,6 +170,8 @@ local TOOLTIP_SECTIONS = {
             hint = "+20% means 20% above it: a good time to sell, a poor one to buy. Gray means under 3 days of scans." },
     } },
     { "TSM", {
+        { "tooltipTSMHint", "Hint While Disabled", "Reminds you in item tooltips to enable TradeSkillMaster while it is installed but disabled.", checkbox = true,
+            hint = "Untick it if you keep TradeSkillMaster disabled on purpose." },
         { "tooltipMinBuyout", "Min Buyout", "The lowest buyout in TSM's latest scan of your faction's Auction House.", checkbox = true, tsm = "minBuyout",
             hint = "It is as old as TSM's scan, so an in-game scan is often newer." },
         { "tooltipMarketValue", "Market Value", "TSM's market value for your faction's Auction House: a weighted 14-day average of its cheapest listings.", checkbox = true, tsm = "marketValue",
@@ -197,7 +196,7 @@ local TOOLTIP_SECTIONS = {
             hint = "94% means 94 of every 100 auctions sell. Green from 80%, yellow from 60%, orange from 40%, red below." },
         { "tooltipSoldPerDay", "Region Sold per Day", "How many of the item sell per day on an average Auction House in your region.", checkbox = true, tsm = "regionSoldPerDay",
             hint = "A high number means a busy market, where a sale comes quickly." },
-    } },
+    }, function() return AP.TSM.Missing("regionSale") or AP.TSM.Missing("marketValue") end },
 }
 
 local TOOLTIP_INTRO = "Pick the order of the sections and tick each line to show in item tooltips. Hover a line to see what it shows."
@@ -242,6 +241,7 @@ local function AddScroll(panel)
         fit()
     end)
     panel:HookScript("OnShow", fit)
+    content.Fit = fit
     return content
 end
 
@@ -291,8 +291,9 @@ local function AddRow(panel, above, label, fillTooltip)
 end
 
 -- Blizzard's section header for a group of rows: a 45 px slot, the title in GameFontHighlightLarge at 7, -16
--- (Blizzard_SettingControls.xml:12-20). The next row anchors below it with `above` set to the header.
-local function AddSectionHeader(panel, above, title)
+-- (Blizzard_SettingControls.xml:12-20). The next row anchors below it with `above` set to the header. noteText returns
+-- why the section's rows are greyed out, shown under the title, or nil; the returned refresh reads it again
+local function AddSectionHeader(panel, above, title, noteText)
     local header = CreateFrame("Frame", nil, panel)
     header:SetHeight(45)
     header:SetPoint("TOPLEFT", above, "BOTTOMLEFT", above == panel.intro and -LABEL_X or 0, 0)
@@ -301,7 +302,19 @@ local function AddSectionHeader(panel, above, title)
     text:SetJustifyH("LEFT")
     text:SetPoint("TOPLEFT", 7, -16)
     text:SetText(title)
-    return header
+    if not noteText then return header end
+    local note = AP.CreateText(header, GameFontHighlight)
+    note:SetPoint("TOPLEFT", LABEL_X, -45)
+    note:SetPoint("TOPRIGHT", -LABEL_X, -45)
+    note:SetSpacing(4)
+    local function refresh()
+        local reason = noteText()
+        note:SetText(reason or "")
+        header:SetHeight(45 + (reason and math.ceil(note:GetStringHeight() / 4) * 4 or 0))
+    end
+    header:SetScript("OnSizeChanged", refresh)
+    refresh()
+    return header, refresh
 end
 
 -- A section of a help page: Blizzard's section header, its text in GameFontHighlight under the 45 px slot, where the
@@ -365,8 +378,8 @@ end
 -- Whether a row's underlying addon or data source is currently available, plus the red tooltip reason when not
 local function rowAvailability(def)
     if def.tsm then
-        if AP.TSM.Has(def.tsm) then return true end
-        return false, def.tsm:find("^region") and "Needs the TradeSkillMaster addon enabled." or TSM_REALM_MISSING
+        local reason = AP.TSM.Missing(def.tsm)
+        return reason == nil, reason
     elseif def.auctionator then
         if AP.Bridge.Available() then return true end
         return false, AUCTIONATOR_MISSING
@@ -512,7 +525,10 @@ local function addDropdown(panel, above, def)
                 GameTooltip_SetTitle(tooltip, optionLabel)
                 GameTooltip_AddNormalLine(tooltip, help)
                 if option.hint then GameTooltip_AddNormalLine(tooltip, option.hint) end
-                if not loaded then GameTooltip_AddErrorLine(tooltip, option.missing) end
+                if not loaded then
+                    local missing = option.missing
+                    GameTooltip_AddErrorLine(tooltip, type(missing) == "function" and missing() or missing)
+                end
             end)
         end
     end)
@@ -556,8 +572,12 @@ EventUtil.ContinueOnPlayerLogin(function()
             above = AddHelpSection(content, above, section[1], section[2])
         end
         for _, section in ipairs(page.sections or {}) do
-            local title, rows = unpack(section)
-            if title then above = AddSectionHeader(content, above, title) end
+            local title, rows, noteText = unpack(section)
+            if title then
+                local refreshNote
+                above, refreshNote = AddSectionHeader(content, above, title, noteText)
+                refreshers[#refreshers + 1] = refreshNote
+            end
             for _, def in ipairs(rows) do
                 local add = def.dropdown and addDropdown or def.checkbox and addCheckbox or addSlider
                 local row, _, refresh = add(content, above, def)
@@ -572,6 +592,7 @@ EventUtil.ContinueOnPlayerLogin(function()
         panel.OnRefresh = function()
             for _, key in ipairs(switches) do controls[key]:SetValue(AP.DB()[key]) end
             for _, refresh in ipairs(refreshers) do refresh() end
+            content.Fit()
         end
         if category then
             Settings.RegisterCanvasLayoutSubcategory(category, panel, page.name)

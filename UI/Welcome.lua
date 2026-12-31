@@ -5,7 +5,7 @@ local _, AP = ...
 -- (Blizzard_Channels/Mainline/CreateChannelPopup.xml)
 
 -- Raised whenever the guide's message changes, so every account sees the new one once
-local GUIDE_VERSION = 2
+local GUIDE_VERSION = 3
 
 local SECTIONS = {
     { "Standalone Prices", AP.title .. " runs on its own without Auctionator or TradeSkillMaster. Simple Auction DB "
@@ -14,9 +14,10 @@ local SECTIONS = {
         .. "in the addon's own scan database. Newer in-game scans automatically replace the daily snapshot price." },
     { "Where It Shows", "Item tooltips show the latest spot price, the 7- or 14-day Avg Min Buyout and how they compare. "
         .. "In the Auction House, the Relative column and Highlight Deals use the same market value." },
-    { "Optional Auctionator and TSM", "With Auctionator installed, its scans get their own Avg Min Buyout section in "
-        .. "tooltips and variant market values for gear alongside its tab features. With TradeSkillMaster enabled, TSM figures "
-        .. "and region sale rates join automatically." },
+    { "Optional Auctionator", "With Auctionator installed, its scans get their own Avg Min Buyout section in "
+        .. "tooltips and variant market values for gear alongside its tab features." },
+    { "TSM Now Needs Its Addon", "The TSM desktop app no longer shares its data with other addons. To see TSM figures "
+        .. "and region sale rates, enable TradeSkillMaster under AddOns in the game menu." },
 }
 
 -- Dialog metrics from the design rules: width 440, content 24 in from the sides and 40 from the top, sections 24

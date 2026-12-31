@@ -129,8 +129,15 @@ local function addBlock(tooltip, itemRef, fromAuctionator)
                 { "Now vs Avg Min Buyout", "tooltipAverageTrend", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, average), mode, days) },
             })
         end,
-        -- The heading goes in only over a ticked row with a figure, so items TSM lacks get none
+        -- The heading goes in only over a ticked row with a figure, so items TSM lacks get none. While TSM is installed
+        -- but disabled, priced items say how to get the figures back
         tsm = function()
+            if AP.TSM.IsDisabled() then
+                if not (AP.DB().tooltipTSMHint and (latestPrice or hourlyAverage)) then return false end
+                addHeading(tooltip, "TSM")
+                GameTooltip_AddDisabledLine(tooltip, "Enable the TradeSkillMaster addon.", false, ROW_INDENT)
+                return true
+            end
             return addSection(tooltip, "TSM", nil, {
                 { "Min Buyout", "tooltipMinBuyout", money(tsm("minBuyout", itemRef)) },
                 { "Market Value", "tooltipMarketValue", money(marketValue) },

@@ -64,11 +64,37 @@ function AP.TSM.SoldPerDay(itemRef)
     return thousandths and thousandths / 1000
 end
 
+-- ===== Availability =====
+-- Linen Cloth, Copper Ore and Silverleaf trade on every Auction House, so a price for one shows TSM has its data
+local PROBE_ITEMS = { "i:2589", "i:2770", "i:765" }
+local loadedProbes = {}
+
+-- Whether TSM holds the realm or region data a field comes from, as TradeSkillMaster also runs without the app's data
 function AP.TSM.Has(field)
-    return available() and FIELD_SOURCES[field] ~= nil
+    local probe = field:find("^region") and "regionSale" or "marketValue"
+    for _, item in ipairs(PROBE_ITEMS) do
+        loadedProbes[probe] = loadedProbes[probe] or value(probe, item) ~= nil
+    end
+    return loadedProbes[probe]
 end
 
-function AP.TSM.HasMarketValues() return available() end
-function AP.TSM.HasSaleAverage() return available() end
-function AP.TSM.HasSaleRates() return available() end
-function AP.TSM.HasAny() return available() end
+function AP.TSM.HasMarketValues() return AP.TSM.Has("marketValue") end
+function AP.TSM.HasSaleAverage() return AP.TSM.Has("regionSale") end
+function AP.TSM.HasSaleRates() return AP.TSM.Has("regionSalePercent") end
+function AP.TSM.HasAny() return AP.TSM.HasMarketValues() or AP.TSM.HasSaleAverage() end
+
+local ADDON, APP_HELPER = "TradeSkillMaster", "TradeSkillMaster_AppHelper"
+
+function AP.TSM.IsDisabled()
+    return C_AddOns.DoesAddOnExist(ADDON) and not C_AddOns.IsAddOnLoaded(ADDON)
+end
+
+-- The one step that brings a field's missing data, nil while the data is there
+function AP.TSM.Missing(field)
+    if AP.TSM.Has(field) then return nil end
+    if not C_AddOns.DoesAddOnExist(ADDON) then return "Needs the TradeSkillMaster addon and the TSM desktop app." end
+    if AP.TSM.IsDisabled() then return "TradeSkillMaster is disabled. Enable it under AddOns in the game menu." end
+    if not C_AddOns.IsAddOnLoaded(APP_HELPER) then return "Needs the TradeSkillMaster_AppHelper addon enabled." end
+    if field:find("^region") then return "Needs data from the TSM desktop app. Run the app, then type /reload." end
+    return "Needs your ruleset and faction in the TSM desktop app. Use Add Realm there, then type /reload."
+end

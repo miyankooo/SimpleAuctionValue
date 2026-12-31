@@ -29,6 +29,7 @@ AP.Defaults = {
     tooltipAuctionatorAuction = true,
     tooltipAverage = true,
     tooltipAverageTrend = true,
+    tooltipTSMHint = true,
     tooltipMarketValue = true,
     tooltipMarketTrend = true,
     tooltipHistorical = false,
