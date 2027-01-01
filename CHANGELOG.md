@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.0](https://github.com/miyankooo/SimpleAuctionValue/compare/v3.2.2...v3.3.0) (2027-01-01)
+
+
+### Features
+
+* the settings are pages of the game's own settings list, with the help in each tooltip ([685dba2](https://github.com/miyankooo/SimpleAuctionValue/commit/685dba291324854956b07d1aff807d0af69a4611))
+
 ## [3.2.2](https://github.com/miyankooo/SimpleAuctionValue/compare/v3.2.1...v3.2.2) (2027-01-01)
 
 
