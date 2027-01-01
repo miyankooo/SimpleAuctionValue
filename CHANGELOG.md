@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.0](https://github.com/miyankooo/SimpleAuctionValue/compare/v3.1.2...v3.2.0) (2027-01-01)
+
+
+### Features
+
+* one chat line welcomes you instead of a window, and the settings light up on hover ([edb12c0](https://github.com/miyankooo/SimpleAuctionValue/commit/edb12c0a853490d54dac43021446602315eb7ee1))
+
 ## [3.1.2](https://github.com/miyankooo/SimpleAuctionValue/compare/v3.1.1...v3.1.2) (2026-12-31)
 
 
