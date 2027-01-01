@@ -64,6 +64,31 @@ function AP.TSM.SoldPerDay(itemRef)
     return thousandths and thousandths / 1000
 end
 
+-- ===== Data age =====
+-- TSM_API tells no data age, so note the time in each block TradeSkillMaster_AppHelper hands to TSM after this addon loads
+local blockTimes = {}
+local builtTime
+
+if TSM_APPHELPER_LOAD_DATA then
+    hooksecurefunc("TSM_APPHELPER_LOAD_DATA", function(tag, realmOrRegion, data)
+        local built = type(data) == "string" and tonumber(data:match("^return {downloadTime=(%d+)"))
+        if built then blockTimes[(tag .. ":" .. realmOrRegion):lower()] = built end
+    end)
+end
+
+-- The ruleset and faction that name the player's blocks are known at login
+EventUtil.ContinueOnPlayerLogin(function()
+    local hardcore = C_GameRules.IsGameRuleActive(Enum.GameRule.HardcoreRuleset)
+    local region = (hardcore and "Forever-HC-" or "Forever-") .. GetCurrentRegionName()
+    builtTime = blockTimes[("AUCTIONDB_NON_COMMODITY_SCAN_STAT:" .. AP.HouseKey()):lower()]
+        or blockTimes[("AUCTIONDB_REGION_SALE:" .. region):lower()]
+end)
+
+-- When TSM built its Market Values, else its region sale figures, as time(); nil without either
+function AP.TSM.BuiltTime()
+    return builtTime
+end
+
 -- ===== Availability =====
 -- Linen Cloth, Copper Ore and Silverleaf trade on every Auction House, so a price for one shows TSM has its data
 local PROBE_ITEMS = { "i:2589", "i:2770", "i:765" }

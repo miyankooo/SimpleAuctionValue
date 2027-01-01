@@ -57,6 +57,16 @@ local function auctionatorAge(dbKey)
     return nil
 end
 
+-- The age of Simple Auction Value's price; one borrowed from Auctionator without a noted time has Auctionator's age
+local function savAge(itemRef, latestPrice, latestTime)
+    if latestPrice and not latestTime then
+        local _, dbKey = AP.Bridge.AuctionPrice(itemRef)
+        return auctionatorAge(dbKey)
+    end
+    local priceTime = latestTime or AP.Prices.Time()
+    return priceTime and AP.Age(priceTime)
+end
+
 -- A source's sub-heading in gold, the colour of Auctionator's Vendor and Auction labels above it, the age of its data
 -- after it in grey brackets: "Simple Auction Value (13m)"
 local function addHeading(tooltip, title, dataAge)
@@ -102,7 +112,6 @@ local function addBlock(tooltip, itemRef, fromAuctionator)
 
     local latestPrice, latestTime = AP.Trend.LatestPrice(itemRef)
     local hourlyAverage, hourlyDays = AP.Trend.HourlyAverage(itemRef)
-    local savTime = latestTime or AP.Prices.Time()
 
     local tsm = AP.TSM.Value
     local marketValue, saleAverage = tsm("marketValue", itemRef), tsm("regionSale", itemRef)
@@ -110,7 +119,7 @@ local function addBlock(tooltip, itemRef, fromAuctionator)
 
     local sections = {
         sav = function()
-            return (latestPrice or hourlyAverage) and addSection(tooltip, AP.title, savTime and AP.Age(savTime), {
+            return (latestPrice or hourlyAverage) and addSection(tooltip, AP.title, savAge(itemRef, latestPrice, latestTime), {
                 { "Auction", "tooltipHourlyAuction", money(latestPrice) },
                 { "Avg Min Buyout", "tooltipHourlyAverage", money(hourlyAverage) },
                 { "Now vs Avg Min Buyout", "tooltipHourlyTrend", AP.Trend.Colorize(AP.Trend.Percent(latestPrice, hourlyAverage), mode, hourlyDays) },
@@ -138,7 +147,8 @@ local function addBlock(tooltip, itemRef, fromAuctionator)
                 GameTooltip_AddDisabledLine(tooltip, "Enable the TradeSkillMaster addon.", false, ROW_INDENT)
                 return true
             end
-            return addSection(tooltip, "TSM", nil, {
+            local built = AP.TSM.BuiltTime()
+            return addSection(tooltip, "TSM", built and AP.Age(built), {
                 { "Min Buyout", "tooltipMinBuyout", money(tsm("minBuyout", itemRef)) },
                 { "Market Value", "tooltipMarketValue", money(marketValue) },
                 { "Now vs Market Value", "tooltipMarketTrend", AP.Trend.Colorize(AP.Trend.Percent(latestPrice, marketValue), mode) },
