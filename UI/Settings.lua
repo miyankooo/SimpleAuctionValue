@@ -97,17 +97,12 @@ local AUCTION_SECTIONS = {
     } },
 }
 
-local AUCTION_INTRO = "Choose what the Relative column in Blizzard's Auction House and Auctionator measures against, "
-    .. "set your buying and selling thresholds and toggle each Auction House control.\n\n"
-    .. "Not sure what to measure against? List Average follows your own Auction House and works without Auctionator or TSM."
+local AUCTION_INTRO = "Choose what prices are measured against and when they count as a good deal. Hover a setting to see how it works."
 
--- The main page: what the addon does, where it works and what the colours mean, then the first steps in sections of
--- text, for a player who has not used the addon yet. Each section is a heading and its text
-local INTRO = "Shows every auction price as a percentage above or below its market value, the Avg Min Buyout of the "
-    .. "last 7 or 14 days of your Auction House, in item tooltips, Blizzard's auction lists and optionally Auctionator's tabs. Green marks "
-    .. "a good price, red a poor one, yellow one in between and gray one with under 3 days of prices.\n\n"
-    .. "Auction House and Tooltip, under " .. AP.title .. " in the list on the left, hold the settings. Hover any "
-    .. "setting to see what it does."
+-- The main page: what the addon does and where its settings are, then the first steps in sections of text, for a player
+-- who has not used the addon yet. Each section is a heading and its text
+local INTRO = "Shows every auction price as a percentage above or below its market value, in item tooltips and the Auction "
+    .. "House. The settings are under " .. AP.title .. " in the list on the left."
 
 local HELP_SECTIONS = {
     { "Where the Prices Come From", AP.title .. " reads every item's lowest price on your faction's Auction House "
@@ -117,7 +112,7 @@ local HELP_SECTIONS = {
         .. "demand with Full Scan." },
     { "Reading Prices", "Hover an item to see its latest spot price, its Avg Min Buyout and how the two compare. In the auction "
         .. "lists, the Relative column shows each listing against the market value. Green is a good price for what you "
-        .. "are doing, red a poor one and yellow one in between: cheaper is green while you buy, dearer while you sell." },
+        .. "are doing, red a poor one and yellow one in between: cheaper is green while you buy, dearer while you sell. Gray means under 3 days of prices." },
     { "Buying and Selling", "Deals glow green in the buy lists while Highlight Deals, the checkbox beside Full Scan, is "
         .. "ticked. Click Full Scan on Blizzard's Buy tab to refresh live spot prices for the whole Auction House. The Auction "
         .. "House page sets your Good Deal Threshold for buying and your Good Selling Price for selling." },
@@ -267,8 +262,15 @@ local function BuildPanel(titleText, introText, restoreDefaults)
     content.intro = AP.CreateText(content, GameFontHighlight)
     content.intro:SetPoint("TOPLEFT", LABEL_X, INTRO_Y)
     content.intro:SetPoint("TOPRIGHT", -LABEL_X, INTRO_Y)
+    content.intro:SetSpacing(4)
     content.intro:SetText(introText)
     return panel, content
+end
+
+-- Blizzard's row highlight while the row or its control is hovered. A checkbox brings its own.
+local function HighlightRow(row, hovered)
+    hovered:HookScript("OnEnter", function() row.highlight:Show() end)
+    hovered:HookScript("OnLeave", function() row.highlight:Hide() end)
 end
 
 -- One row below the previous one, its label in GameFontNormal from x 37 to the row's centre less 85. Its slider, a
@@ -283,6 +285,13 @@ local function AddRow(panel, above, label, fillTooltip)
     row:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", above == panel.intro and LABEL_X or 0, -gap)
     row:EnableMouse(true)
     AP.AttachTooltip(row, fillTooltip)
+    -- HoverBackgroundTemplate's own colour and edges (Blizzard_SettingControls.xml:4-10).
+    row.highlight = row:CreateTexture(nil, "BACKGROUND")
+    row.highlight:SetColorTexture(1, 1, 1, 0.1)
+    row.highlight:SetPoint("TOPLEFT", -10, 0)
+    row.highlight:SetPoint("BOTTOMRIGHT", -5, 0)
+    row.highlight:Hide()
+    HighlightRow(row, row)
     row.label = AP.CreateText(row, GameFontNormal)
     row.label:SetPoint("LEFT", LABEL_X, 0)
     row.label:SetPoint("RIGHT", row, "CENTER", -85, 0)
@@ -331,6 +340,7 @@ local function AddHelpSection(panel, above, title, body)
     local text = AP.CreateText(panel, GameFontHighlight)
     text:SetPoint("TOPLEFT", header, "BOTTOMLEFT", LABEL_X, 0)
     text:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", -LABEL_X, 0)
+    text:SetSpacing(4)
     text:SetText(body)
     return text
 end
@@ -437,6 +447,7 @@ local function addSlider(panel, above, def)
         GameTooltip:Show()
     end)
     slider.Slider:HookScript("OnLeave", GameTooltip_Hide)
+    HighlightRow(row, slider.Slider)
     controls[key] = slider
     return row, slider
 end
@@ -539,6 +550,7 @@ local function addDropdown(panel, above, def)
         GameTooltip:Show()
     end)
     dropdown:HookScript("OnLeave", GameTooltip_Hide)
+    HighlightRow(row, dropdown)
     local function refresh()
         SetRowEnabled(row, dropdown, rowAvailability(def))
         dropdown:GenerateMenu()
@@ -611,7 +623,7 @@ SlashCmdList.SIMPLEAUCTIONVALUE = function(message)
     if command == "" then
         AP.OpenSettings()
     elseif command == "help" or command == "?" then
-        AP.Print("Type /sav for the settings, /sav intro to see the guide and the tip again, or /sav help for this list.")
+        AP.Print("Type /sav for the settings, /sav intro to see the welcome line and the tip again, or /sav help for this list.")
     elseif command == "intro" then
         AP.ReplayIntro()
     else
