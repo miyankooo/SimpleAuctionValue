@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.2](https://github.com/miyankooo/SimpleAuctionValue/compare/v3.2.1...v3.2.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* opening the Tooltip page in the settings no longer freezes the game ([0aea5eb](https://github.com/miyankooo/SimpleAuctionValue/commit/0aea5ebe5b4f4e548a40fa53a8b4f03bcd0dffb6))
+
 ## [3.2.1](https://github.com/miyankooo/SimpleAuctionValue/compare/v3.2.0...v3.2.1) (2027-01-01)
 
 
