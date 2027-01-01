@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.1](https://github.com/miyankooo/SimpleAuctionValue/compare/v3.2.0...v3.2.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* item tooltips show the age of TSM's figures again, and Simple Auction Value's age fits a price taken from Auctionator ([2449929](https://github.com/miyankooo/SimpleAuctionValue/commit/2449929979ee44378f04b9fc80a63ba26bcca22b))
+
 ## [3.2.0](https://github.com/miyankooo/SimpleAuctionValue/compare/v3.1.2...v3.2.0) (2027-01-01)
 
 
