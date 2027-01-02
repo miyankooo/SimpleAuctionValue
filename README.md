@@ -1,6 +1,8 @@
 # Simple Auction Value
 
-See at a glance if an Auction House price is a good deal, with 14 days of price history and your own live scans.
+For everyone who wants to see TSM data in the default Auction House, without using TSM's own Auction House window.
+
+Keep TradeSkillMaster enabled, switch its window off once and see its prices and sale rates in item tooltips. No TSM? The addon also works on its own, with 14 days of price history and your own live scans.
 
 - Shows every price as a % of the item's market value
 - Adds prices and market value to item tooltips
@@ -39,6 +41,7 @@ See at a glance if an Auction House price is a good deal, with 14 days of price 
 
 - Tooltips can show Market Value, Region Sale Avg and Region Sale Rate
 - Deals must also sell often to glow
+- To use the default Auction House, click WoW UI in TSM's Auction House window. TSM remembers it for next time
 - Keep TradeSkillMaster enabled and use Add Realm in the TSM desktop app to add your ruleset and faction, such as EU - PvP (A)
 
 ## Good to know
