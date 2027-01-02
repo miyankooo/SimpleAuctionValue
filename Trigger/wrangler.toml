@@ -5,4 +5,4 @@ compatibility_date = "2025-12-01"
 workers_dev = false
 
 [triggers]
-crons = ["6,10,15,32,36,41 * * * *"]
+crons = ["6,10,20,32,36,41 * * * *"]

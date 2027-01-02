@@ -1,5 +1,5 @@
-// Starts the repo's Prices workflow a few minutes after each of Blizzard's hourly auction snapshots, EU at about :04
-// and US at about :30, with two retries each, since GitHub's own schedule starts runs hours late. GITHUB_TOKEN is a
+// Starts the repo's Prices workflow six times an hour around Blizzard's hourly auction snapshots, EU and US at about :15
+// on 2027-01-01 with some houses later, since GitHub's own schedule starts runs hours late. GITHUB_TOKEN is a
 // fine-grained token that may only write Actions of miyankooo/SimpleAuctionValue
 export default {
     async scheduled(controller, env) {

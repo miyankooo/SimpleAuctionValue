@@ -1,7 +1,7 @@
 name: Prices
 
 # Asks every WoW Forever Auction House on Blizzard's API for a newer snapshot (.github/prices.py). Blizzard takes one an
-# hour, EU at about :04 and US at about :30. The Cloudflare Worker in Trigger/ starts this a few minutes after each, as
+# hour, EU and US at about :15 on 2027-01-01. The Cloudflare Worker in Trigger/ starts this six times an hour, as
 # GitHub's own schedule, kept as a fallback, starts runs hours late. Only a new snapshot saves the history, each item's
 # hourly lowest prices for 14 days, in the Actions cache. The first new snapshot after 17:00 UTC also uploads the addon
 # SimpleAuctionDB with the prices of every house as the day's file of its CurseForge project, the repo variable
